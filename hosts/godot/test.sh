@@ -1,6 +1,7 @@
 #!/bin/bash
 # hosts/godot/test.sh   Tests of the Godot shell. Opens two windows for a few seconds each.
 # WINDOWS=0 leaves out what needs a window.
+# FULL_SCREEN=1 also switches to the full screen and back, which takes the whole screen for two seconds.
 set -uo pipefail
 repository="$(cd "$(dirname "$0")/../.." && pwd)"
 ( set -e; source "$repository/hosts/godot/prepare.sh" ) || { echo "build failed"; exit 1; }
@@ -36,7 +37,10 @@ hash_5="$("$out/drive" hash "$data" "$out/drive.rec" 5)" || exit 1
 hash_end="$("$out/drive" hash "$data" "$out/drive.rec" "$length")" || exit 1
 
 check host godot --headless --path "$project" --quit-after 1000 --script res://tests/test_host.gd -- "$data" "$out/drive.rec"
-check main godot --headless --path "$project" --quit-after 100000 --script res://tests/test_main.gd
+rm -f "$out/tuning.json"
+check main godot --headless --path "$project" --quit-after 100000 --script res://tests/test_main.gd -- "--settings=$out/tuning.json"
+check tools godot --headless --path "$project" --quit-after 100000 --script res://tests/test_tools.gd -- "--settings=$out/tuning.json"
+check sound godot --headless --path "$project" --quit-after 100000 --script res://tests/test_sound.gd -- "$data" "$out/data-diesel"
 check host_hash same_hash "$out/host.log" "$hash_5"
 if [ "${WINDOWS:-1}" != 0 ]; then
   rm -f "$out/shot.png"
@@ -45,6 +49,12 @@ if [ "${WINDOWS:-1}" != 0 ]; then
   check picture test -s "$out/shot.png"
   check holes godot --path "$project" --quit-after 3000 --resolution 960x540 --audio-driver Dummy -- \
     "--replay=$out/drive.rec" "--seconds=$length" --check=holes "--save=$out/holes.png"
+fi
+if [ "${FULL_SCREEN:-0}" = 1 ]; then
+  check full_screen godot --path "$project" --quit-after 3000 --resolution 960x540 --audio-driver Dummy \
+    --script res://tests/test_full_screen.gd -- "--settings=$out/tuning.json"
+else
+  echo "skip  full_screen    needs FULL_SCREEN=1"
 fi
 [ $failed -eq 0 ] && echo "all shell tests passed"
 exit $failed

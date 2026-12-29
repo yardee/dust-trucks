@@ -6,17 +6,15 @@
 #   --measure=<s>       prints frame times after this long and quits
 #   --shot=<png> --seconds=<s> [--view=<name>]    see shot.gd
 #   --check=holes --replay=<file> --seconds=<s>   see hole_check.gd
+#   --settings=<file>   keeps the changes made in the tuning panel there instead of in user://
+#   --show=panel,graph,hint     opens these parts of the display at the start
 extends Node3D
 
 const WORLD := "test_area"
 const VEHICLE := "race_truck"
 const SEED := 1
-const HELD_KEYS := {
-	KEY_Q: DtHost.BUTTON_LOW_RANGE,
-	KEY_E: DtHost.BUTTON_DIFF_LOCK,
-	KEY_C: DtHost.BUTTON_CAMERA,
-	KEY_R: DtHost.BUTTON_RESET,
-}
+const Controls := preload("res://scripts/controls.gd")
+const Tuning := preload("res://scripts/tuning.gd")
 
 @onready var host: DtHost = $Host
 @onready var terrain: DtTerrain = $Terrain
@@ -26,7 +24,7 @@ const HELD_KEYS := {
 
 var options := {}
 var running := false
-var focused := true
+var controls: Controls
 
 
 func _ready() -> void:
@@ -38,8 +36,9 @@ func _ready() -> void:
 	if not host.open(data, WORLD, VEHICLE, SEED):
 		_fail(host.get_last_error())
 		return
-	$Truck.build(host, _read_json(data.path_join("vehicles/%s.json" % VEHICLE)))
-	$Hud.watch(host)
+	var vehicle := _read_json(data.path_join("vehicles/%s.json" % VEHICLE))
+	$Truck.build(host, vehicle)
+	_build_tools(vehicle)
 	if options.has("replay") and not host.replay(options["replay"]):
 		_fail(host.get_last_error())
 		return
@@ -66,15 +65,9 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if running:
-		send_input()
+		controls.send(host)
 		show_frame()
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		focused = false
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		focused = true
+		controls.vibrate(host.get_rumble())
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -85,16 +78,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _exit_tree() -> void:
 	sound.stop()
 	host.close()
-
-
-func send_input() -> void:
-	var held := 0
-	if focused:
-		for key: Key in HELD_KEYS:
-			if Input.is_physical_key_pressed(key):
-				held |= HELD_KEYS[key]
-	host.set_input(_key(KEY_W, KEY_UP), _key(KEY_S, KEY_DOWN), _key(KEY_D, KEY_RIGHT) - _key(KEY_A, KEY_LEFT),
-			_key(KEY_SPACE, KEY_SPACE), Vector2.ZERO, held, true)
+	# Godot may unload the extension right after this, while its audio thread still fades the sound out.
+	OS.delay_msec(80)
 
 
 # Brings the scene to the latest state of the simulation.
@@ -106,8 +91,21 @@ func show_frame() -> void:
 	clods.update(host)
 
 
-func _key(one: Key, other: Key) -> float:
-	return 1.0 if focused and (Input.is_physical_key_pressed(one) or Input.is_physical_key_pressed(other)) else 0.0
+func _build_tools(vehicle: Dictionary) -> void:
+	controls = Controls.new()
+	add_child(controls)
+	var tuning := Tuning.new(host, options.get("settings", Tuning.FILE))
+	var played := not (options.has("replay") or options.has("shot") or options.has("check"))
+	if played:
+		tuning.load_file()
+	$Hud.watch(host, controls, tuning, vehicle["drivetrain"]["limit_rpm"], played)
+	var shown: PackedStringArray = options.get("show", "hint" if played else "").split(",")
+	if "panel" in shown:
+		$Hud.toggle_panel()
+	if "graph" in shown:
+		$Hud.toggle_graph()
+	if "hint" in shown:
+		$Hud.show_hint()
 
 
 func _place_rocks() -> void:

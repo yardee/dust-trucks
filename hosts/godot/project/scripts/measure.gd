@@ -31,7 +31,7 @@ func _process(_delta: float) -> void:
 	gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(viewport))
 	if elapsed < WARM_UP + float(get_parent().options["measure"]):
 		return
-	print("%d pictures of %s, %.0f per second" % [frames.size(), get_viewport().get_visible_rect().size,
+	print("%d pictures of %s, %.0f per second" % [frames.size(), get_window().size,
 			frames.size() / (elapsed - WARM_UP)])
 	_print("time between pictures", frames)
 	_print("CPU of the main thread", cpu)
