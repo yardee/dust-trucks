@@ -703,7 +703,7 @@ description = {
     "wheel": wheel_numbers,
     "movers": [{**m, "end": rounded(m["end"]), "at": rounded(m["at"])} for m in movers],
     "materials": {name: PALETTE[name] for name in sorted(materials)},
-    "livery": {"line": [0.175, 0.225], "number": [0.06, 0.06], "roof": 0.9, "gaps": False},
+    "livery": {"line": [0.175, 0.225], "number": [0.36, -0.42], "roof": 0.9, "gaps": False},
 }
 with open(os.path.join(out_folder, "rig.json"), "w", encoding="utf-8") as file:
     lines = json.dumps(description, indent=1)
