@@ -21,6 +21,9 @@ import source  # noqa: E402
 SMOOTH = math.radians(35)
 SHEET = 0.005           # thickness of the panels, which have none in the source
 TYRE_AIR = 0.02         # between a tyre and the body in every position
+# How far the panels over the wheels are drawn outwards, by z: nose, front wheel, door, bed, rear wheel, tail.
+FLARE = [(-2.10, 0.03), (-1.75, 0.175), (-1.36, 0.175), (-0.78, 0), (0.68, 0), (1.10, 0.15), (1.80, 0.15), (2.18, 0.05)]
+PANELS = {0, 1, 2, 287, 288, 289, 290, 292, 294, 299, 300}
 STEPS = 9               # positions of travel and steering that are looked at
 PALETTE = {
     "paint": {"color": [0.86, 0.30, 0.04], "roughness": 0.42, "metallic": 0, "clearcoat": 1},
@@ -442,6 +445,18 @@ def plain_grille(mesh):
     return shapes.join([(points, triangles[~marked]), shapes.loft(rings)])
 
 
+def flared(points):
+    """Draws fenders and bedsides outwards over the wheels. Bonnet, doors, nose and tail keep their place, all that lies
+    between them follows, so that no gap opens between two panels."""
+    x, y, z = points.T
+    place, wide = np.array(FLARE).T
+    after = np.clip(np.searchsorted(place, z), 1, len(place) - 1)
+    share = np.clip((z - place[after - 1]) / (place[after] - place[after - 1]), 0, 1)
+    by = wide[after - 1] + (wide[after] - wide[after - 1]) * share ** 2 * (3 - 2 * share)
+    side = np.clip((abs(x) - 0.70) / 0.19, 0, 1)
+    return np.stack([x + np.sign(x) * by * side ** 2 * (3 - 2 * side), y, z], 1)
+
+
 body = Part()
 for material, entries in assignment["parts"]["body"].items():
     for number, piece in sum(map(numbers, entries), []):
@@ -458,6 +473,8 @@ for material, entries in assignment["parts"]["body"].items():
         if number == 3:
             mesh = plain_grille(mesh)
         mesh = outside_out(mesh)
+        if number in PANELS:
+            mesh = flared(mesh[0]), mesh[1]
         if number in sheets:
             mesh = solid(mesh)
         if number == 291:

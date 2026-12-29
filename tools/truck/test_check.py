@@ -29,6 +29,10 @@ def rename(gltf, name, to):
     next(n for n in gltf["nodes"] if n["name"] == name)["name"] = to
 
 
+def narrow(gltf, by):
+    next(n for n in gltf["nodes"] if n["name"] == "body")["scale"] = [by, 1, 1]
+
+
 def wrong_joint(description):
     mover(description, "arm_low_fl")["end"][1] -= 0.2
     mover(description, "arm_low_fl")["at"][1] -= 0.2
@@ -41,6 +45,7 @@ DAMAGE = {
     "wheel 5 mm off": ("hubs", lambda gltf, description: shift(gltf, "wheel_fl", (0.005, 0, 0))),
     "body 4 cm lower": ("belly", lambda gltf, description: shift(gltf, "body", (0, -0.04, 0))),
     "body 12 cm behind": ("tyre_free_of_body", lambda gltf, description: shift(gltf, "body", (0, 0, 0.12))),
+    "body as narrow as in the source": ("fender_over_fl", lambda gltf, description: narrow(gltf, 0.84)),
     "wrong joint of an arm": ("length_arm_low", lambda gltf, description: wrong_joint(description)),
     "short damper rod": ("overlap_damper_tube_rl", lambda gltf, description: shift(gltf, "damper_rod_rl", (0, -0.2, 0))),
 }
@@ -63,5 +68,5 @@ for title, (expected, damage) in DAMAGE.items():
     found = [line.split()[1] for line in run.stdout.splitlines() if line.startswith("FAIL")]
     good = (run.returncode == 0 and not found) if expected is None else (run.returncode != 0 and expected in found)
     failed += not good
-    print("%-6s%-24s%s" % ("ok" if good else "FAIL", title, ", ".join(found) or "no complaint"))
+    print("%-6s%-34s%s" % ("ok" if good else "FAIL", title, ", ".join(found) or "no complaint"))
 sys.exit(failed > 0)

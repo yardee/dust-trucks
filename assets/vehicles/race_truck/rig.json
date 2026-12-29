@@ -1,7 +1,7 @@
 {
  "version": 1,
  "vehicle": "race_truck",
- "glb_sha256": "0af7e870e671f541cfaa70a4a4f0cad301147fbdc8c2f8e5117286b4ebc84d68",
+ "glb_sha256": "ca4c6ee77c7eae8c29a25557756df49771f8c084282ca8cf5fdf870939d90944",
  "wheel": {
   "radius": 0.46,
   "width": 0.32,

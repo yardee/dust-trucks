@@ -21,7 +21,8 @@ What was changed (tools/truck/make_truck.sh makes every change again from the or
   discs
 - dampers separated into tube and rod with longer hidden rods, springs fitted between their seats
 - rear axle moved by a few centimetres, anti-roll bar separated into links and levers
-- wheel arches widened by up to 5 cm so that the tyres stay free over the whole travel
+- fenders and bedsides drawn outwards by up to 18 cm so that they cover the tyres, wheel arches opened by up to 7 cm
+  so that the tyres stay free over the whole travel
 - belly pan, lower side panels, sliders and a strip behind the front fender added
 - tubes in front of the windscreen lowered and one removed to keep the view free
 - the maker's mark removed from the grille, the bar that carried its outline replaced by a plain one

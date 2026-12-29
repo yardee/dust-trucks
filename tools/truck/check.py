@@ -21,6 +21,7 @@ LONGER = {"arm_trail": 0.08, "link_up": 0.08, "propshaft": 0.08, "bar_lever": 0.
           "shaft": 0.16, "tie_rod": 0.22}
 COMPRESSIONS, STEERS = (0, 0.13, 0.25, 0.35), (-32, 0, 32)
 REST = 0.13
+COVERED = 0.75  # of the tread of a wheel, seen from above
 CAMERA, FIELD, ASPECT = (0, 0.8, -0.75), 78, 3024 / 1834
 MATERIALS = {"paint", "dark", "metal", "rubber", "plastic", "interior", "spring", "glass", "lamp_white", "lamp_red"}
 MEANT_BY_GODOT = ("wheel", "col", "rigid", "vehicle", "occ")
@@ -181,6 +182,14 @@ def tree(points, corners):
 
 
 body_tree = tree(*body)
+for hub in rig.HUBS:
+    x, y, z = rest[hub]
+    across = [x + width * ((k + 0.5) / 40 - 0.5) for k in range(40)]
+    above = [[bool(body_tree.ray_cast(Vector((a, y + radius, z + b)), Vector((0, 1, 0)))[0]) for a in across]
+             for b in np.linspace(-0.25, 0.25, 11)]
+    check("fender_over" + hub[3:], np.mean(above) >= COVERED, "%.0f %% of the tyre below bodywork" % (100 * np.mean(above)))
+half_body = abs(body[0][:, 0]).max()
+check("body_width", half_body <= vehicle["width_m"] / 2, "%.3f m on each side of the middle" % half_body)
 touching = {}
 for hub, compression, steer in itertools.product(rig.HUBS, COMPRESSIONS, STEERS):
     if hub[4] == "r" and steer:
