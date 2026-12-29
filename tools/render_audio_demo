@@ -1,0 +1,11 @@
+#!/bin/bash
+# tools/render_audio_demo [out.wav]   default build/audio_demo.wav
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out="${1:-build/audio_demo.wav}"
+program=build/audio_demo/render_audio_demo
+mkdir -p build/audio_demo "$(dirname "$out")"
+clang++ -std=c++20 -O2 -Wall -Wextra -ffp-contract=off -Icore/src \
+  tools/render_audio_demo.cpp core/src/audio/*.cpp core/src/base/tuning.cpp -o "$program"
+"$program" "$out"
+echo "$out"
