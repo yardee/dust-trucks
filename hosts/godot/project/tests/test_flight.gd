@@ -23,6 +23,7 @@ func _initialize() -> void:
 	drive(75, 300)
 	clods()
 	struck_clods(truck)
+	falling()
 	host.close()
 	print("test_flight: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
@@ -96,6 +97,67 @@ func clods() -> void:
 	node.update(host)
 	expect(str(flights(node)) == str(after), "a second look at the same moment changes nothing")
 	node.free()
+
+
+# Mud speeds up all the way down, as heavy drops do, and does not sink like dust.
+func falling() -> void:
+	var spray := DtSpray.new()
+	var clouds: Array[MultiMesh] = []
+	for i in 2:
+		var pieces := MultiMesh.new()
+		pieces.transform_format = MultiMesh.TRANSFORM_3D
+		pieces.use_colors = true
+		pieces.instance_count = 12000
+		clouds.append(pieces)
+	spray.setup(clouds[0], clouds[1])
+	for i in 60:
+		host.set_input(1, 0, 0, 0, Vector2.ZERO, 0, false)
+		step(1)
+		spray.update(host, null)
+	var numbers := clouds[0].buffer
+	var count := clouds[0].visible_instance_count
+	expect(count > 500, "mud flies: %d pieces" % count)
+	var slowest := INF
+	var stuck := 0
+	var off := 0.0
+	var early := 0
+	for i in range(0, count, 7):
+		var at := 16 * i
+		var drag := numbers[at + 2]
+		# From 4 m up, at rest.
+		var landed := _land(Vector3.ZERO, drag, 4)
+		slowest = minf(slowest, landed.y)
+		var last := 0.0
+		for n in range(1, int(landed.x / 0.05)):
+			var speed := -DtSpray.fall(Vector3.ZERO, drag, 0.05 * n).y
+			stuck += int(speed < last + 0.12)
+			last = speed
+		# Against the same flight worked out step by step.
+		var start := Vector3(numbers[at], numbers[at + 4], numbers[at + 8])
+		var velocity := start
+		var height := 0.0
+		var flown := 0.0
+		for n in 1000:
+			velocity += (Vector3(0, -9.81, 0) - drag * velocity.length() * velocity) * 0.001
+			height += velocity.y * 0.001
+			flown += velocity.length() * 0.001
+		off = maxf(off, absf(height - DtSpray.fall(start, drag, 1.0).x) / flown)
+		# Cards come apart on the way, drops are seen until they land.
+		var life := numbers[at + 5] - numbers[at + 1]
+		if numbers[at + 10] == 0 and DtSpray.fall(start, drag, life).x > -0.3:
+			early += 1
+	expect(slowest > 7.5, "the slowest mud lands from 4 m at %.1f m/s" % slowest)
+	expect(stuck == 0, "%d times a falling piece hardly got faster" % stuck)
+	expect(off < 0.12, "after 1 s the path is off by up to %.1f %% of its length" % (100 * off))
+	expect(early == 0, "%d drops vanish in the air" % early)
+
+
+# Seconds and speed at the end of a fall.
+func _land(start: Vector3, drag: float, height: float) -> Vector2:
+	var t := 0.0
+	while t < 5 and DtSpray.fall(start, drag, t).x > -height:
+		t += 0.005
+	return Vector2(t, -DtSpray.fall(start, drag, t).y)
 
 
 # The core lets lumps fly through the truck; the picture must not.

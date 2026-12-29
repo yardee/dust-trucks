@@ -23,16 +23,25 @@ constexpr float kDustiness[DT_MATERIAL_COUNT] = {1.0f, 0.0f, 0.22f, 0.7f};
 
 float saturate(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
+// 1/m, the air resistance of a drop of mud: a share of its speed lost per metre. A drop of 5 mm falls at up to 14 m/s.
+float drag_of(float radius) { return 2.4e-4f / radius; }
+
 // Time until a piece has fallen by `drop` below its start.
-float flight(float up, float drag, float drop, float longest) {
-  const float terminal = -kGravity / drag;
+float flight(const Vector3 &velocity, float drag, float drop, float longest) {
   for (float t = 0.08f; t < longest; t += 0.06f) {
-    if (terminal * t + (up - terminal) * (1 - std::exp(-drag * t)) / drag < -drop) return t;
+    if (DtSpray::fall(velocity, drag, t).x < -drop) return t;
   }
   return longest;
 }
 
 }  // namespace
+
+Vector2 DtSpray::fall(const Vector3 &velocity, float drag, float age) {
+  const float speed = std::max(static_cast<float>(velocity.length()), 0.01f), slowed = 1 + drag * speed * age;
+  const float terminal = std::sqrt(kGravity / drag), late = kGravity * age / terminal;
+  return Vector2(velocity.y * std::log(slowed) / (drag * speed) - std::log(std::cosh(late)) / drag,
+                 velocity.y / slowed - terminal * std::tanh(late));
+}
 
 struct DtSpray::Step {
   const dt_frame &frame;
@@ -138,7 +147,7 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
     Piece p = start(1.0f);
     const float fine = random();
     p.size = Math::lerp(0.016f, 0.0035f, std::pow(fine, 0.35f));
-    p.drag = Math::lerp(0.35f, 2.2f, fine);
+    p.drag = drag_of(p.size);
     p.velocity = direction(p, between(0.3f, 0.95f), 0.13f);
     p.kind = KIND_DROP;
     add_mud(step, p, 0.022f);
@@ -146,7 +155,7 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
   for (int n = count_of(owed[1], std::min(9 * amount, sideways ? 230.0f : 280.0f), step.dt); n > 0; --n) {
     Piece p = start(0.5f);
     p.size = between(0.16f, 0.34f) * (0.7f + 0.5f * saturate(amount / 40));
-    p.drag = between(0.5f, 1.3f);
+    p.drag = between(0.045f, 0.09f);
     // A good part hardly gets away from the wheel and makes a dense skirt behind it.
     const float far = random();
     p.velocity = direction(p, far < 0.45f ? between(0.10f, 0.35f) : Math::lerp(0.35f, 0.95f, random() * random()), 0.05f);
@@ -201,7 +210,7 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
 }
 
 void DtSpray::add_mud(Step &step, Piece p, float stickiness) {
-  p.death = std::min(p.death, p.birth + flight(p.velocity.y, p.drag, 0.45f, p.kind == static_cast<float>(KIND_SHEET) ? 1.5f : 2.4f));
+  p.death = std::min(p.death, p.birth + flight(p.velocity, p.drag, 0.45f, p.kind == static_cast<float>(KIND_SHEET) ? 1.5f : 4.0f));
   DtDirt::Hit hit;
   if (step.dirt && step.dirt->strike(step.to_body.xform(p.position), step.to_body.basis.xform(p.velocity - step.velocity), 0.45f, &hit)) {
     step.dirt->stick(hit.cell, stickiness, 0, 0);
@@ -214,7 +223,7 @@ void DtSpray::add_mud(Step &step, Piece p, float stickiness) {
     p.birth = born + hit.time;
     p.velocity = step.velocity * between(0.75f, 0.95f) + Vector3(0, between(-3, -0.5f), 0) + around(2.5f);
     p.size *= 0.7f;
-    p.death = p.birth + flight(p.velocity.y, p.drag, 1.0f, 1.0f);
+    p.death = p.birth + flight(p.velocity, p.drag, 1.0f, 1.0f);
   }
   mud_.live.push_back(p);
 }
@@ -256,7 +265,7 @@ void DtSpray::raise_dust(Step &step, const dt_spray &emitter, size_t source, int
     relative.y *= between(0.1f, 0.8f);
     p.velocity = step.velocity + relative + around(0.1f * relative.length());
     p.size = between(0.004f, 0.012f);
-    p.drag = between(0.3f, 1.2f);
+    p.drag = drag_of(p.size);
     p.seed = random();
     p.kind = KIND_DROP;
     p.color = Color(crumb.r * 1.6f, crumb.g * 1.6f, crumb.b * 1.6f, 0.12f);
@@ -289,7 +298,7 @@ void DtSpray::splash(Step &step) {
       const bool sheet = random() < 0.35f;
       p.kind = sheet ? KIND_SHEET : KIND_DROP;
       p.size = sheet ? between(0.16f, 0.36f) : between(0.004f, 0.018f);
-      p.drag = sheet ? between(0.8f, 1.6f) : between(0.4f, 2.0f);
+      p.drag = sheet ? between(0.045f, 0.09f) : drag_of(p.size);
       if (sheet) p.death = p.birth + between(0.35f, 0.65f);
       p.seed = random();
       const float shade = between(0.8f, 1.3f);
@@ -340,5 +349,6 @@ void DtSpray::_bind_methods() {
   ClassDB::bind_method(D_METHOD("setup", "mud", "dust"), &DtSpray::setup);
   ClassDB::bind_method(D_METHOD("update", "host", "dirt"), &DtSpray::update);
   ClassDB::bind_method(D_METHOD("get_time"), &DtSpray::get_time);
+  ClassDB::bind_static_method("DtSpray", D_METHOD("fall", "velocity", "drag", "age"), &DtSpray::fall);
   ClassDB::bind_method(D_METHOD("get_count"), &DtSpray::get_count);
 }

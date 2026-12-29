@@ -16,7 +16,7 @@ varying flat vec2 cell;
 varying float thickness;
 
 void vertex() {
-	Flight f = flight_of(MODEL_MATRIX, 9.81, vec3(0.0));
+	Flight f = fall_of(MODEL_MATRIX);
 	float size = MODEL_MATRIX[1].z;
 	float seed = MODEL_MATRIX[2].y;
 	float card = MODEL_MATRIX[2].z > 0.5 ? 1.0 : 0.0;

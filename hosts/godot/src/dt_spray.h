@@ -16,7 +16,8 @@
 // starts, so the shaders move it; what the path meets on the truck ends there and sticks to it.
 //
 // The multimeshes need colors: rgb and wetness. The columns of the transform hold the velocity at the start;
-// time of the start, time of the end, size; drag, a number 0..1, kind (see Kind); position at the start.
+// time of the start, time of the end, size; drag (1/m of mud, 1/s of dust and mist), a number 0..1, kind (see Kind); position at
+// the start.
 class DtSpray : public godot::RefCounted {
   GDCLASS(DtSpray, godot::RefCounted)
 
@@ -26,6 +27,8 @@ class DtSpray : public godot::RefCounted {
   void setup(const godot::Ref<godot::MultiMesh> &mud, const godot::Ref<godot::MultiMesh> &dust);
   void update(DtHost *host, const godot::Ref<DtDirt> &dirt);
   double get_time() const { return time_; }  // s, for the shaders
+  // Height above the start and speed upwards of a piece of mud, `age` seconds after it started.
+  static godot::Vector2 fall(const godot::Vector3 &velocity, float drag, float age);
   int get_count() const { return static_cast<int>(mud_.live.size() + dust_.live.size()); }
 
  protected:
