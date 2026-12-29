@@ -22,6 +22,7 @@ func _initialize() -> void:
 	wheels(truck)
 	drive(75, 300)
 	clods()
+	struck_clods(truck)
 	host.close()
 	print("test_flight: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
@@ -76,13 +77,7 @@ func _dust_per_meter(spray: DtSpray, pieces: MultiMesh) -> float:
 
 
 func clods() -> void:
-	var node := DtClods.new()
-	node.multimesh = MultiMesh.new()
-	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	node.multimesh.use_colors = true
-	node.multimesh.use_custom_data = true
-	node.multimesh.instance_count = 6000
-	root.add_child(node)
+	var node := _clods_node()
 	node.update(host)
 	var before := flights(node)
 	step(1)
@@ -101,6 +96,41 @@ func clods() -> void:
 	node.update(host)
 	expect(str(flights(node)) == str(after), "a second look at the same moment changes nothing")
 	node.free()
+
+
+# The core lets lumps fly through the truck; the picture must not.
+func struck_clods(truck: Node3D) -> void:
+	var inside := [0, 0]
+	var drawn := [0, 0]
+	for with_truck in 2:
+		var node := _clods_node()
+		if with_truck == 1:
+			node.set_dirt(truck.dirt.dirt)
+		for i in 28:
+			step(1)
+			node.update(host)
+			# What is inside already when the node starts has not been seen to strike.
+			if i < 8:
+				continue
+			var to_body := host.get_body().affine_inverse()
+			for flight: Array in flights(node).values():
+				inside[with_truck] += int(AABB(Vector3(-0.8, 0.1, -1.5), Vector3(1.6, 0.6, 2.8)).has_point(to_body * flight[0]))
+				drawn[with_truck] += 1
+		node.free()
+	expect(inside[0] > 20, "lumps fly through the truck of the core: %d" % inside[0])
+	expect(inside[1] <= inside[0] / 20, "%d of %d are drawn inside the truck" % [inside[1], inside[0]])
+	expect(drawn[1] > drawn[0] / 4, "%d of %d lumps are drawn" % [drawn[1], drawn[0]])
+
+
+func _clods_node() -> DtClods:
+	var node := DtClods.new()
+	node.multimesh = MultiMesh.new()
+	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.use_colors = true
+	node.multimesh.use_custom_data = true
+	node.multimesh.instance_count = 6000
+	root.add_child(node)
+	return node
 
 
 # By radius: position and velocity relative to the truck.

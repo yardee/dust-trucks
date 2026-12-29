@@ -11,6 +11,7 @@ varying flat float slick;  // 1 for wet mud
 // m; a lump closer to the camera would fill the picture and look like a boulder.
 const float GONE = 1.6;
 const float WHOLE = 4.8;
+const vec3 SKY = vec3(0.42, 0.47, 0.52);
 
 vec3 any_direction(float seed) {
 	return normalize(fract(sin(seed * vec3(127.1, 311.7, 74.7)) * 43758.5453) - 0.5 + 1e-4);
@@ -34,7 +35,7 @@ vec3 lump_point(vec3 to, float seed) {
 	far *= 1.0 + 0.9 * pow(max(dot(to, any_direction(seed * 3.1 + 0.2)), 0.0), 9.0) * step(0.45, fract(seed * 11.0));
 	// Some are flat flakes, some are strings.
 	float form = fract(seed * 5.3);
-	vec3 stretch = form < 0.4 ? vec3(1.15, 0.62, 1.1) : (form < 0.65 ? vec3(0.68, 0.72, 1.6) : vec3(1.0, 0.92, 1.05));
+	vec3 stretch = form < 0.4 ? vec3(1.12, 0.72, 1.05) : (form < 0.55 ? vec3(0.75, 0.80, 1.4) : vec3(1.0, 0.92, 1.05));
 	return to * far * stretch;
 }
 
@@ -58,7 +59,7 @@ void vertex() {
 	float radius = length(turn[0]);
 	float speed = length(COLOR.rgb);
 	vec3 way = speed > 0.1 ? COLOR.rgb / speed : vec3(0.0, 1.0, 0.0);
-	float longer = 1.0 + min(speed * 0.005 / radius, 0.8 + 1.8 * fract(lump.z * 23.0)) * slick;
+	float longer = 1.0 + min(speed * 0.003 / radius, 0.25 + 0.9 * fract(lump.z * 23.0)) * slick;
 	float thinner = 1.0 / sqrt(longer);
 	vec3 place = turn * VERTEX;
 	float ahead = dot(place, way);
@@ -93,6 +94,8 @@ void fragment() {
 	SPECULAR = 0.3;
 	ROUGHNESS = max(ROUGHNESS, 0.36);
 	AO = mix(0.45, 1.0, shape.x);
+	// The sky lights it from every side and the bright ground from below.
+	EMISSION = ALBEDO * SKY * AO;
 	vec3 turned = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * slope / length(MODEL_MATRIX[0].xyz);
 	NORMAL = soil_bend(normalize(NORMAL), turned);
 }

@@ -12,7 +12,7 @@
 #include "dt_dirt.h"
 #include "dt_host.h"
 
-// The fine part of what the wheels throw: drops, torn sheets of mud, and dust. The path of every piece is known when it
+// The fine part of what the wheels throw: drops, cards with a picture of torn mud, and dust. The path of every piece is known when it
 // starts, so the shaders move it; what the path meets on the truck ends there and sticks to it.
 //
 // The multimeshes need colors: rgb and wetness. The columns of the transform hold the velocity at the start;
@@ -34,7 +34,7 @@ class DtSpray : public godot::RefCounted {
  private:
   struct Piece {
     godot::Vector3 position, velocity;
-    float birth, death, size, drag, seed, kind;
+    float birth, death = 1e30f, size, drag, seed, kind;
     godot::Color color;
   };
   struct Cloud {

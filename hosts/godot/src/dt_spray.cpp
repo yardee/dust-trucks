@@ -16,8 +16,8 @@ constexpr float kGravity = 9.81f;
 constexpr int kFloats = 16;
 constexpr float kLongestGap = 0.05f;  // s of a frame that are filled with spray
 
-// Dark, because the shader gives them the light of the sun and the sky. In the order of the materials.
-const Color kWetColor[DT_MATERIAL_COUNT] = {{0.17f, 0.125f, 0.08f}, {0.066f, 0.045f, 0.028f}, {0.080f, 0.055f, 0.036f}, {0.09f, 0.075f, 0.06f}};
+// In the order of the materials. Mud in the air is lighter than the same mud on the ground, because light passes the drops.
+const Color kWetColor[DT_MATERIAL_COUNT] = {{0.17f, 0.125f, 0.08f}, {0.080f, 0.058f, 0.041f}, {0.103f, 0.074f, 0.050f}, {0.09f, 0.075f, 0.06f}};
 const Color kDustColor[DT_MATERIAL_COUNT] = {{0.60f, 0.47f, 0.31f}, {0.30f, 0.22f, 0.15f}, {0.38f, 0.28f, 0.19f}, {0.47f, 0.42f, 0.35f}};
 constexpr float kDustiness[DT_MATERIAL_COUNT] = {1.0f, 0.0f, 0.22f, 0.7f};
 
@@ -120,39 +120,49 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
     p.color = Color(wet.r * shade, wet.g * shade, wet.b * shade, between(0.75f, 1.0f));
     return p;
   };
-  const auto direction = [&](float strength, float spread) {
+  // Lug after lug tears off another portion, which makes strands in the fan.
+  const auto strand = [&](float birth) {
+    const float t = birth * 23 + static_cast<float>(source) * 2.4f;
+    return Vector3(std::sin(1.7f * t) + 0.6f * std::sin(4.1f * t + 1), 0.8f * std::sin(2.3f * t + 2) + 0.5f * std::sin(5.3f * t), 0) * 0.075f;
+  };
+  const auto direction = [&](const Piece &p, float strength, float spread) {
     // The tread lets go anywhere between the ground and the back of the wheel. What leaves a hole leaves it steeply.
-    Vector3 v = relative * Math::lerp(strength, 0.5f + 0.6f * strength, sunk);
-    if (!sideways) v.y *= between(Math::lerp(0.12f, 0.8f, sunk), Math::lerp(1.0f, 1.35f, sunk));
-    return step.velocity + v + around(spread * relative.length());
+    Vector3 v = relative * Math::lerp(strength, 0.25f + 0.8f * strength, sunk);
+    if (!sideways) v.y *= between(0.25f, Math::lerp(1.0f, 1.25f, sunk));
+    // Fine mud loses its speed at once and never gets as high as the lumps.
+    v.y = std::min(v.y, 5 + 0.35f * (v.y - 5));
+    return step.velocity + v + (step.body.basis.xform(strand(p.birth)) + around(spread)) * v.length();
   };
 
-  for (int n = count_of(owed[0], std::min(22 * amount, sideways ? 700.0f : 1000.0f), step.dt); n > 0; --n) {
+  for (int n = count_of(owed[0], std::min(12 * amount, sideways ? 420.0f : 620.0f), step.dt); n > 0; --n) {
     Piece p = start(1.0f);
     const float fine = random();
-    p.size = Math::lerp(0.022f, 0.0045f, std::pow(fine, 0.35f));
+    p.size = Math::lerp(0.016f, 0.0035f, std::pow(fine, 0.35f));
     p.drag = Math::lerp(0.35f, 2.2f, fine);
-    p.velocity = direction(between(0.35f, 1.0f), 0.13f);
+    p.velocity = direction(p, between(0.3f, 0.95f), 0.13f);
     p.kind = KIND_DROP;
     add_mud(step, p, 0.022f);
   }
-  for (int n = count_of(owed[1], std::min(8 * amount, sideways ? 330.0f : 380.0f), step.dt); n > 0; --n) {
-    Piece p = start(0.7f);
-    p.size = between(0.07f, 0.17f) * (0.7f + 0.6f * saturate(amount / 30));
+  for (int n = count_of(owed[1], std::min(9 * amount, sideways ? 230.0f : 280.0f), step.dt); n > 0; --n) {
+    Piece p = start(0.5f);
+    p.size = between(0.16f, 0.34f) * (0.7f + 0.5f * saturate(amount / 40));
     p.drag = between(0.5f, 1.3f);
     // A good part hardly gets away from the wheel and makes a dense skirt behind it.
-    p.velocity = direction(random() < 0.45f ? between(0.08f, 0.4f) : between(0.4f, 0.9f), 0.09f);
+    const float far = random();
+    p.velocity = direction(p, far < 0.45f ? between(0.10f, 0.35f) : Math::lerp(0.35f, 0.95f, random() * random()), 0.05f);
     p.kind = KIND_SHEET;
-    add_mud(step, p, 0.13f);
+    // What gets far comes apart on the way and would hang in the sky as a swarm of its own.
+    if (far >= 0.45f) p.death = p.birth + between(0.35f, 0.7f);
+    add_mud(step, p, 0.25f);
   }
   for (int n = count_of(owed[2], std::min(0.9f * amount, sideways ? 12.0f : 26.0f), step.dt); n > 0; --n) {
     Piece p = start(1.0f);
     p.size = between(0.20f, 0.40f);
     p.drag = 2.6f;
-    p.velocity = direction(between(0.1f, 0.6f), 0.12f);
+    p.velocity = direction(p, between(0.1f, 0.6f), 0.12f);
     p.death = p.birth + between(0.3f, 0.6f);
     p.kind = KIND_MIST;
-    p.color = Color(wet.r * 1.7f, wet.g * 1.7f, wet.b * 1.75f, 0.42f * saturate(amount / 25));
+    p.color = Color(wet.r * 1.2f, wet.g * 1.2f, wet.b * 1.25f, 0.42f * saturate(amount / 25));
     dust_.live.push_back(p);
   }
 
@@ -191,7 +201,7 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
 }
 
 void DtSpray::add_mud(Step &step, Piece p, float stickiness) {
-  p.death = p.birth + flight(p.velocity.y, p.drag, 0.45f, p.kind == static_cast<float>(KIND_SHEET) ? 1.5f : 2.4f);
+  p.death = std::min(p.death, p.birth + flight(p.velocity.y, p.drag, 0.45f, p.kind == static_cast<float>(KIND_SHEET) ? 1.5f : 2.4f));
   DtDirt::Hit hit;
   if (step.dirt && step.dirt->strike(step.to_body.xform(p.position), step.to_body.basis.xform(p.velocity - step.velocity), 0.45f, &hit)) {
     step.dirt->stick(hit.cell, stickiness, 0, 0);
@@ -274,12 +284,13 @@ void DtSpray::splash(Step &step) {
       p.position = at - step.velocity * (static_cast<float>(time_) - p.birth) + across * between(-width, width) +
                    Vector3(0, between(0, 0.1f), 0);
       const float v = std::min(step.speed, 24.0f);
-      const float out = side != 0 ? side * between(0.1f, 0.55f) : between(-0.45f, 0.45f);
-      p.velocity = ahead * v * between(0.7f, 1.15f) + across * v * out + Vector3(0, v * between(0.10f, 0.42f) + 0.5f, 0) + around(0.06f * v);
-      const bool sheet = random() < 0.3f;
+      const float out = side != 0 ? side * between(0.15f, 0.65f) : between(-0.45f, 0.45f);
+      p.velocity = ahead * v * between(0.7f, 1.15f) + across * v * out + Vector3(0, std::min(v, 16.0f) * between(0.10f, 0.42f) + 0.5f, 0) + around(0.06f * v);
+      const bool sheet = random() < 0.35f;
       p.kind = sheet ? KIND_SHEET : KIND_DROP;
-      p.size = sheet ? between(0.10f, 0.26f) : between(0.006f, 0.026f);
+      p.size = sheet ? between(0.16f, 0.36f) : between(0.004f, 0.018f);
       p.drag = sheet ? between(0.8f, 1.6f) : between(0.4f, 2.0f);
+      if (sheet) p.death = p.birth + between(0.35f, 0.65f);
       p.seed = random();
       const float shade = between(0.8f, 1.3f);
       p.color = Color(wet.r * shade, wet.g * shade, wet.b * shade, 1);
@@ -292,9 +303,9 @@ void DtSpray::splash(Step &step) {
     const float sunk = wet ? w.sinkage : 0;
     const float deeper = std::max(0.0f, sunk - sinkage_[i]);
     sinkage_[i] += (sunk - sinkage_[i]) * saturate(step.dt / 0.18f);
-    if (deeper < 0.004f || step.speed < 3) continue;
+    if (sunk < 0.004f || step.speed < 3) continue;
     const Vector3 at = to_godot(w.pose.pos) + Vector3(0, -0.40f, 0) + ahead * 0.35f;
-    burst(at, 0.16f, i % 2 ? 1.0f : -1.0f, std::min(deeper * step.speed * 1600, 1800.0f), plough_[i]);
+    burst(at, 0.16f, i % 2 ? 1.0f : -1.0f, std::min((1600 * deeper + (i < 2 ? 150 : 40) * sunk) * step.speed, 1800.0f), plough_[i]);
   }
   if (step.frame.underbody_depth > 0.01f && step.speed > 1.5f && step.dirt) {
     const Vector3 nose(0, -0.25f, step.dirt->get_box_position().z + 0.25f);

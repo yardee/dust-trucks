@@ -27,7 +27,6 @@ void DtClods::update(DtHost *host) {
   buffer_.resize(room * kFloats);
 
   const int count = dt_get_clods(host->sim(), clods_.data(), room);
-  mesh->set_visible_instance_count(count);
   const double now = host->frame().time;
   const float passed = static_cast<float>(now - time_);
   const bool moved = passed > 0 && passed < kLongestGap;
@@ -36,20 +35,18 @@ void DtClods::update(DtHost *host) {
     flights_.clear();
   }
   time_ = now;
-  if (count == 0) return;
+  if (count == 0) {
+    mesh->set_visible_instance_count(0);
+    return;
+  }
   const Vector3 carrier = to_godot(host->frame().velocity);
+  const Transform3D to_body = to_godot(host->frame().body).affine_inverse();
+  int drawn = 0;
 
   float *to = buffer_.ptrw();
   AABB box(to_godot(clods_[0].pos), Vector3());
-  for (int i = 0; i < count; ++i, to += kFloats) {
+  for (int i = 0; i < count; ++i) {
     const dt_clod &clod = clods_[static_cast<size_t>(i)];
-    const Basis b = Basis(to_godot(clod.rot)).scaled_local(Vector3(clod.radius, clod.radius, clod.radius));
-    for (int row = 0; row < 3; ++row) {
-      for (int column = 0; column < 3; ++column) to[4 * row + column] = b[row][column];
-    }
-    to[3] = clod.pos.x;
-    to[7] = clod.pos.y;
-    to[11] = clod.pos.z;
     const Vector3 at = to_godot(clod.pos);
     const uint32_t name = std::bit_cast<uint32_t>(clod.radius);
     if (passed != 0) {
@@ -57,11 +54,28 @@ void DtClods::update(DtHost *host) {
       const auto old = before_.find(name);
       if (moved && old != before_.end()) {
         const Vector3 velocity = (at - old->second.position) / passed;
-        flight.velocity = velocity.length() < kFastest ? velocity : old->second.velocity;
+        flight = old->second;
+        flight.position = at;
+        if (velocity.length() < kFastest) flight.velocity = velocity;
+        DtDirt::Hit hit;
+        // From the place before, because the truck has moved on as well.
+        if (dirt_.is_valid() && dirt_->strike(to_body.xform(at - (flight.velocity - carrier) * passed),
+                                              to_body.basis.xform(flight.velocity - carrier), 2 * passed, &hit)) {
+          flight.struck = std::min(flight.struck, now - passed + hit.time);
+        }
       }
       flights_[name] = flight;
     }
-    const Vector3 relative = flights_[name].velocity - carrier;
+    const Flight &flight = flights_[name];
+    if (now >= flight.struck) continue;
+    const Basis b = Basis(to_godot(clod.rot)).scaled_local(Vector3(clod.radius, clod.radius, clod.radius));
+    for (int row = 0; row < 3; ++row) {
+      for (int column = 0; column < 3; ++column) to[4 * row + column] = b[row][column];
+    }
+    to[3] = clod.pos.x;
+    to[7] = clod.pos.y;
+    to[11] = clod.pos.z;
+    const Vector3 relative = flight.velocity - carrier;
     to[12] = relative.x;
     to[13] = relative.y;
     to[14] = relative.z;
@@ -72,10 +86,16 @@ void DtClods::update(DtHost *host) {
     to[18] = spread - std::floor(spread);
     to[19] = 0;
     box.expand_to(at);
+    to += kFloats;
+    ++drawn;
   }
+  mesh->set_visible_instance_count(drawn);
   mesh->set_buffer(buffer_);
   // Shadows are only as fine as the box around everything that casts them is small.
   set_custom_aabb(box.grow(0.3f));
 }
 
-void DtClods::_bind_methods() { ClassDB::bind_method(D_METHOD("update", "host"), &DtClods::update); }
+void DtClods::_bind_methods() {
+  ClassDB::bind_method(D_METHOD("update", "host"), &DtClods::update);
+  ClassDB::bind_method(D_METHOD("set_dirt", "dirt"), &DtClods::set_dirt);
+}

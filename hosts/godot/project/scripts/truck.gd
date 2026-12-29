@@ -68,6 +68,8 @@ func build(source: DtHost, vehicle: Dictionary) -> void:
 	spray.setup(host, dirt.dirt, dirt.noise)
 	for sun: DirectionalLight3D in get_parent().find_children("*", "DirectionalLight3D", true, false):
 		spray.light(sun)
+	for clods: DtClods in get_parent().find_children("*", "DtClods", true, false):
+		clods.set_dirt(dirt.dirt)
 	host.frame_updated.connect(_update)
 	_update()
 

@@ -3,6 +3,7 @@ extends Node3D
 
 const MUD := preload("res://shaders/spray_mud.gdshader")
 const DUST := preload("res://shaders/spray_dust.gdshader")
+const TORN_MUD := preload("res://textures/spray.png")
 const MOST_MUD := 12000
 const MOST_DUST := 1200
 
@@ -19,7 +20,7 @@ func setup(host: DtHost, dirt: DtDirt, noise: ImageTexture3D) -> void:
 	spray.setup(_cloud(MUD, MOST_MUD, noise), _cloud(DUST, MOST_DUST, noise))
 
 
-# The light of the scene for the dust, which is not lit by the engine.
+# The light of the scene, because the engine does not light the spray.
 func light(sun: DirectionalLight3D) -> void:
 	var color := sun.light_color.srgb_to_linear() * sun.light_energy
 	for material in _materials:
@@ -29,15 +30,18 @@ func light(sun: DirectionalLight3D) -> void:
 
 func update() -> void:
 	spray.update(_host, _dirt)
+	var to_body := _host.get_body().affine_inverse()
 	for material in _materials:
 		material.set_shader_parameter("now", spray.get_time())
 		material.set_shader_parameter("carrier", _host.get_velocity())
+		material.set_shader_parameter("to_body", to_body)
 
 
 func _cloud(shader: Shader, most: int, noise: ImageTexture3D) -> MultiMesh:
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("noise_map", noise)
+	material.set_shader_parameter("torn_mud", TORN_MUD)
 	_materials.append(material)
 	# After the dirt on the truck and its blurred wheels, which are see-through as well.
 	material.render_priority = 2

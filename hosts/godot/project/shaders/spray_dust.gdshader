@@ -1,15 +1,11 @@
 // Dust that hangs in the air and the dark haze close behind a wheel in mud.
 shader_type spatial;
-// Lit per corner by hand: many layers lie over each other and the lights and the fog of the engine would cost too much here.
 render_mode skip_vertex_transform, blend_mix, depth_draw_never, cull_disabled, unshaded, fog_disabled;
 
 #include "flight.gdshaderinc"
 
 uniform sampler3D noise_map : filter_linear, repeat_enable;
 uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable;
-uniform vec3 to_sun = vec3(0.0, 1.0, 0.0);  // in the world
-uniform vec3 sun_light = vec3(1.0);
-uniform vec3 sky_light = vec3(0.42, 0.47, 0.52);
 uniform vec3 wind = vec3(0.7, 0.05, 0.35);
 
 varying flat vec4 tint;
@@ -35,7 +31,7 @@ void vertex() {
 	float towards = max(dot(sun, normalize(center)), 0.0);
 	float glow = mix(0.30 + 1.0 * pow(towards, 5.0), 0.30, haze);
 	float side = 0.6 + 0.4 * dot(normalize(vec3(corner, 0.9)), sun);
-	light_here = sun_light * glow * side + sky_light;
+	light_here = sun_light * sun_past_truck(f.position + mat3(INV_VIEW_MATRIX) * vec3(corner, 0.0) * size * 0.6) * glow * side + sky_light;
 	piece = vec3(MODEL_MATRIX[2].y, haze, f.share);
 	thickness = size;
 }
