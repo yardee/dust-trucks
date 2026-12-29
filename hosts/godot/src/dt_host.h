@@ -41,6 +41,7 @@ class DtHost : public godot::Node {
   godot::TypedArray<godot::Dictionary> get_spray() const;       // pos, vel, amount, size, kind
   godot::TypedArray<godot::Dictionary> get_tunables() const;    // id, group, value, min, max
 
+  double get_time() const { return frame_.time; }               // s
   int64_t get_tick() const { return static_cast<int64_t>(frame_.tick); }
   godot::Transform3D get_body() const;
   godot::Vector3 get_velocity() const;
@@ -57,6 +58,7 @@ class DtHost : public godot::Node {
   godot::Vector2 get_rumble() const { return {frame_.rumble_low, frame_.rumble_high}; }
 
   dt_sim *sim() const { return source_->sim; }
+  const dt_frame &frame() const { return frame_; }
 
  protected:
   static void _bind_methods();

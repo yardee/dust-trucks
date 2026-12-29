@@ -34,6 +34,16 @@ func _initialize() -> void:
 	await wait(0.8)
 	expect(host.get_engine_load() > 0.5, "with the focus W works again")
 
+	expect(main.get_node("Roadside").tufts > 1000, "grass stands beside the lane")
+	expect(main.smear, "fast ground is blurred")
+	key(KEY_F3, true)
+	await wait(0.1)
+	key(KEY_F3, false)
+	expect(not main.smear, "F3 switches that off")
+	await wait(0.1)
+	var smear: Vector3 = main.terrain.far_material.get_shader_parameter("smear")
+	expect(smear == Vector3.ZERO, "the ground is sharp then: %s" % smear)
+
 	main.free()
 	print("test_main: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)

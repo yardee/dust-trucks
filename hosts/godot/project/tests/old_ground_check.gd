@@ -7,7 +7,7 @@ const TICKS_PER_FRAME := 4
 const PLACES: Array[float] = [150, 145, 140, 137.5, 135.6, 133, 130, 127, 122, 118, 112, 108, 106.4, 105, 103, 101, 98.5, 96, 93, 90]
 # Shading at the edges of tiles depends a little on whether the neighbour has arrived.
 const FAINT := 6
-const MOST_DIFFERENT := 300  # of 1.5 million bytes
+const MOST_DIFFERENT := 2000  # of 1.5 million bytes; one row at the edge of a tile is 1300, old ruts are 14000
 
 var main: Node3D
 var camera: Camera3D
@@ -16,7 +16,7 @@ var camera: Camera3D
 func _ready() -> void:
 	main = get_parent()
 	camera = main.camera
-	for node: String in ["Hud", "Truck", "Clods", "Rocks"]:
+	for node: String in ["Hud", "Truck", "Clods", "Rocks", "Roadside"]:
 		main.get_node(node).visible = false
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var host: DtHost = main.host
@@ -32,7 +32,10 @@ func _ready() -> void:
 		printerr(host.get_last_error())
 	host.step(ticks)
 	host.refresh()
+	var untouched: Texture2D = main.terrain.far_material.get_shader_parameter("untouched")
 	main.terrain.setup(host, Vector2(240, 900))
+	main._remember_ground()
+	main.terrain.set_look("untouched", untouched)
 	var fresh := await _pictures()
 
 	var worst := 0

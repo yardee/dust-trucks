@@ -6,17 +6,18 @@
 #   --measure=<s>       prints frame times after this long and quits
 #   --shot=<png> --seconds=<s> [--view=<name>]    see shot.gd
 #   --check=hole|old_ground --replay=<file> --seconds=<s>   see tests/<name>_check.gd
+#   --settings=<file>   keeps the changes made in the tuning panel there instead of in user://
+#   --smear=off         leaves the ground sharp at speed, as F3 does
+#   --show=panel,graph,hint     opens these parts of the display at the start
 extends Node3D
 
 const WORLD := "test_area"
 const VEHICLE := "race_truck"
 const SEED := 1
-const HELD_KEYS := {
-	KEY_Q: DtHost.BUTTON_LOW_RANGE,
-	KEY_E: DtHost.BUTTON_DIFF_LOCK,
-	KEY_C: DtHost.BUTTON_CAMERA,
-	KEY_R: DtHost.BUTTON_RESET,
-}
+# Of a picture in s, short because the smear should be felt and not seen.
+const EXPOSURE := 1.0 / 280
+const Controls := preload("res://scripts/controls.gd")
+const Tuning := preload("res://scripts/tuning.gd")
 
 @onready var host: DtHost = $Host
 @onready var terrain: DtTerrain = $Terrain
@@ -26,26 +27,31 @@ const HELD_KEYS := {
 
 var options := {}
 var running := false
-var focused := true
+var smear := true  # whether fast ground is blurred
+var controls: Controls
 
 
 func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=", true, 1)
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
+	smear = options.get("smear", "on") != "off"
 	var data: String = options.get("data", ProjectSettings.globalize_path("res://").path_join("../../../data").simplify_path())
 	host.failed.connect(_fail)
 	if not host.open(data, WORLD, VEHICLE, SEED):
 		_fail(host.get_last_error())
 		return
-	$Truck.build(host, _read_json(data.path_join("vehicles/%s.json" % VEHICLE)))
-	$Hud.watch(host)
+	var vehicle := _read_json(data.path_join("vehicles/%s.json" % VEHICLE))
+	$Truck.build(host, vehicle)
+	_build_tools(vehicle)
 	if options.has("replay") and not host.replay(options["replay"]):
 		_fail(host.get_last_error())
 		return
 	_place_rocks()
 	var area := _read_json(data.path_join("worlds/%s.json" % WORLD))
 	terrain.setup(host, Vector2(area["width_m"], area["length_m"]))
+	_remember_ground()
+	$Roadside.setup(host, area, terrain)
 	show_frame()
 
 	if options.has("shot"):
@@ -65,35 +71,27 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if running:
-		send_input()
+		controls.send(host)
 		show_frame()
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		focused = false
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		focused = true
+		controls.vibrate(host.get_rumble())
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
-		get_tree().quit()
+	if not event.is_pressed() or event.is_echo():
+		return
+	match (event as InputEventKey).physical_keycode:
+		KEY_ESCAPE:
+			get_tree().quit()
+		KEY_F3:
+			smear = not smear
+			$Hud.show_note("Rozmazání země je %s." % ("zapnuté" if smear else "vypnuté"))
 
 
 func _exit_tree() -> void:
 	sound.stop()
 	host.close()
-
-
-func send_input() -> void:
-	var held := 0
-	if focused:
-		for key: Key in HELD_KEYS:
-			if Input.is_physical_key_pressed(key):
-				held |= HELD_KEYS[key]
-	host.set_input(_key(KEY_W, KEY_UP), _key(KEY_S, KEY_DOWN), _key(KEY_D, KEY_RIGHT) - _key(KEY_A, KEY_LEFT),
-			_key(KEY_SPACE, KEY_SPACE), Vector2.ZERO, held, true)
+	# Godot may unload the extension right after this, while its audio thread still fades the sound out.
+	OS.delay_msec(80)
 
 
 # Brings the scene to the latest state of the simulation.
@@ -101,12 +99,27 @@ func show_frame() -> void:
 	host.refresh()
 	camera.transform = host.get_camera()
 	camera.fov = host.get_camera_fov()
+	var strength := smoothstep(40, 100, absf(host.get_speed_kmh())) if smear else 0.0
+	terrain.set_look("smear", host.get_velocity() * EXPOSURE * strength)
 	terrain.update(host, camera.position)
 	clods.update(host)
 
 
-func _key(one: Key, other: Key) -> float:
-	return 1.0 if focused and (Input.is_physical_key_pressed(one) or Input.is_physical_key_pressed(other)) else 0.0
+func _build_tools(vehicle: Dictionary) -> void:
+	controls = Controls.new()
+	add_child(controls)
+	var tuning := Tuning.new(host, options.get("settings", Tuning.FILE))
+	var played := not (options.has("replay") or options.has("shot") or options.has("check"))
+	if played:
+		tuning.load_file()
+	$Hud.watch(host, controls, tuning, vehicle["drivetrain"]["limit_rpm"], played)
+	var shown: PackedStringArray = options.get("show", "hint" if played else "").split(",")
+	if "panel" in shown:
+		$Hud.toggle_panel()
+	if "graph" in shown:
+		$Hud.toggle_graph()
+	if "hint" in shown:
+		$Hud.show_hint()
 
 
 func _place_rocks() -> void:
@@ -115,6 +128,19 @@ func _place_rocks() -> void:
 	mesh.instance_count = rocks.size()
 	for i in rocks.size():
 		mesh.set_instance_transform(i, rocks[i])
+
+
+# The shaders fray the borders of the materials and need to know them as they were at the start.
+func _remember_ground() -> void:
+	var far_material := terrain.far_material as ShaderMaterial
+	var map := RenderingServer.texture_2d_get(far_material.get_shader_parameter("far_surfaces"))
+	if map == null or map.is_empty():
+		return
+	map.clear_mipmaps()
+	terrain.set_look("untouched", ImageTexture.create_from_image(map))
+	terrain.set_look("map_origin", far_material.get_shader_parameter("map_origin"))
+	terrain.set_look("map_cell", float(far_material.get_shader_parameter("tile_size"))
+			/ int(far_material.get_shader_parameter("tile_cells")))
 
 
 func _add_tool(path: String) -> void:
