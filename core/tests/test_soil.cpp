@@ -1,13 +1,21 @@
 #include "test.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <set>
+#include <thread>
 #include <utility>
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 
 #include "base/rng.h"
 #include "soil/materials.h"
 #include "soil/soil_field.h"
+#include "soil/worker_pool.h"
 
 using namespace dt;
 
@@ -347,6 +355,53 @@ TEST(result_independent_of_thread_count) {
     CHECK(hash == expected);
   }
 }
+
+TEST(workers_run_every_index_once_and_phases_in_order) {
+  constexpr int kCount = 101;
+  WorkerPool pool(6);
+  for (int job = 0; job < 3000; ++job) {
+    std::array<std::atomic<int>, kCount> first{}, second{};
+    std::atomic<int> early{0};
+    pool.run(kCount, 2, [&](int phase, int i) {
+      if (phase == 0) {
+        first[static_cast<size_t>(i)]++;
+      } else {
+        for (const std::atomic<int>& n : first) early += n != 1;
+        second[static_cast<size_t>(i)]++;
+      }
+    });
+    const auto once = [](const std::atomic<int>& n) { return n == 1; };
+    if (!CHECK(early == 0 && std::all_of(second.begin(), second.end(), once))) return;
+  }
+}
+
+#ifdef __APPLE__
+TEST(workers_are_as_urgent_as_their_caller) {
+  // Otherwise other programs may push a worker aside while the simulation waits for it.
+  WorkerPool pool(4);
+  const auto others = [&](qos_class_t expected) {
+    std::atomic<int> wrong{0}, seen{0};
+    const std::thread::id caller = std::this_thread::get_id();
+    for (int job = 0; job < 50; ++job) {
+      pool.run(64, 1, [&](int, int) {
+        std::this_thread::sleep_for(std::chrono::microseconds(5));
+        if (std::this_thread::get_id() == caller) return;
+        ++seen;
+        wrong += qos_class_self() != expected;
+      });
+    }
+    CHECK(seen > 0);
+    CHECK(wrong == 0);
+  };
+  // The game starts the pool from one thread and then uses it from another.
+  for (const qos_class_t urgency : {QOS_CLASS_UTILITY, QOS_CLASS_USER_INTERACTIVE}) {
+    std::thread([&] {
+      pthread_set_qos_class_self_np(urgency, 0);
+      others(urgency);
+    }).join();
+  }
+}
+#endif
 
 TEST(sleeping_tiles_respect_memory_limit) {
   const Ground ground(kFirmMud, 0.4f);

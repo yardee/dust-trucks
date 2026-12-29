@@ -6,6 +6,9 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 
 namespace dt {
 
@@ -37,6 +40,9 @@ class WorkerPool {
   bool stopping_ = false;
   uint64_t job_ = 0;
   bool open_ = false;
+#ifdef __APPLE__
+  qos_class_t urgency_ = QOS_CLASS_UNSPECIFIED;  // of the thread that called run
+#endif
 
   const std::function<void(int, int)>* fn_ = nullptr;
   int count_ = 0, phases_ = 0;
