@@ -1,0 +1,7 @@
+.DS_Store
+.godot/
+build/
+*.o
+*.os
+*.dylib
+.sconsign.dblite
