@@ -1,10 +1,16 @@
 shader_type spatial;
+render_mode skip_vertex_transform;
 
 #include "soil.gdshaderinc"
 
 varying flat vec4 lump;
 varying vec3 at;   // m, in the axes of the lump
-varying vec3 up;
+varying vec3 up;   // in the same axes
+varying flat float slick;  // 1 for wet mud
+
+// m; a lump closer to the camera would fill the picture and look like a boulder.
+const float GONE = 1.6;
+const float WHOLE = 4.8;
 
 vec3 any_direction(float seed) {
 	return normalize(fract(sin(seed * vec3(127.1, 311.7, 74.7)) * 43758.5453) - 0.5 + 1e-4);
@@ -44,7 +50,27 @@ void vertex() {
 	NORMAL = normalize(cross(across, along));
 	NORMAL *= sign(dot(NORMAL, to));
 	up = NORMAL;
+	slick = lump.x > 0.5 && lump.x < 2.5 ? smoothstep(0.3, 0.8, lump.y) : 0.0;
 	at = VERTEX * length(MODEL_MATRIX[0].xyz) + lump.z * vec3(3.1, 7.7, 5.3);
+
+	// Wet mud is drawn out along its way through the picture; a lump that gets longer gets thinner.
+	mat3 turn = mat3(MODEL_MATRIX);
+	float radius = length(turn[0]);
+	float speed = length(COLOR.rgb);
+	vec3 way = speed > 0.1 ? COLOR.rgb / speed : vec3(0.0, 1.0, 0.0);
+	float longer = 1.0 + min(speed * 0.005 / radius, 0.8 + 1.8 * fract(lump.z * 23.0)) * slick;
+	float thinner = 1.0 / sqrt(longer);
+	vec3 place = turn * VERTEX;
+	float ahead = dot(place, way);
+	// Blunt in front and pointed behind.
+	float taper = mix(1.0, clamp(1.0 + 0.35 * ahead / radius, 0.45, 1.3), smoothstep(1.0, 3.0, longer));
+	place = way * ahead * longer + (place - way * ahead) * thinner * taper;
+	vec3 bent = turn * NORMAL / radius;
+	float along_way = dot(bent, way);
+	bent = way * along_way / longer + (bent - way * along_way) / thinner;
+	place *= smoothstep(GONE, WHOLE, distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD));
+	VERTEX = (VIEW_MATRIX * vec4(place + MODEL_MATRIX[3].xyz, 1.0)).xyz;
+	NORMAL = normalize(mat3(VIEW_MATRIX) * bent);
 }
 
 void fragment() {
@@ -58,13 +84,15 @@ void fragment() {
 	vec3 fine_slope;
 	vec2 fine;
 	soil_relief(1, at * 7.0, normal, dFdx(at) * 7.0, dFdy(at) * 7.0, 0.0, fine_slope, fine);
-	slope = 0.8 * slope + 0.6 * fine_slope;
-	shape = 0.5 * (shape + fine);
+	// Wet mud is a smooth lump and not a stone with grain.
+	slope = (0.8 * slope + 0.6 * fine_slope) * mix(1.0, 0.45, slick);
+	shape = mix(0.5 * (shape + fine), vec2(0.5), 0.6 * slick);
 	ALBEDO = soil_dry_color(layer, mix(vec2(0.5), shape, 0.5)) * mix(0.7, 1.05, shape.x);
 	soil_wet(wet, shape, ALBEDO, ROUGHNESS);
 	// The lowest reflection of water; a lump in the air mirrors the whole bright sky.
 	SPECULAR = 0.3;
 	ROUGHNESS = max(ROUGHNESS, 0.36);
 	AO = mix(0.45, 1.0, shape.x);
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(soil_bend(normal, slope), 0.0)).xyz);
+	vec3 turned = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * slope / length(MODEL_MATRIX[0].xyz);
+	NORMAL = soil_bend(normalize(NORMAL), turned);
 }

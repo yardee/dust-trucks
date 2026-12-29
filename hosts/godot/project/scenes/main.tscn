@@ -35,6 +35,7 @@ rings = 9
 
 [sub_resource type="MultiMesh" id="clods"]
 transform_format = 1
+use_colors = true
 use_custom_data = true
 instance_count = 6000
 visible_instance_count = 0
