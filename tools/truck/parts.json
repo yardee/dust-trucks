@@ -1,0 +1,48 @@
+{
+  "about": "Which mesh of scene.gltf goes to which part, by material. \"7-14\" is a range, \"74.1\" is the second connected piece of mesh 74. Moving parts are built for the left side and mirrored.",
+  "parts": {
+    "body": {
+      "paint": [0, 2, 287, 288, 289, 290, 299, 300],
+      "plastic": ["3.0", 292, 293, 294, 124],
+      "lamp_red": [1],
+      "dark": ["4.0-3", "4.5-7", 37, 40, 87, 86, 88, 120, 121, 122, 123, 130, 131, 134, 138, 139, 140, 141, 152, 155, 156, 157, 158, 38, 154, 291, 89],
+      "metal": [5, "4.4", 62, 63, 65, 66, 67, 68, 69, 70, 71, 72, 81, 82, 83, 84, 85, 90, 91, 92, 93, 94, 95, 96, 97, 98, 103, 104, 105, 106, 107, 108, 109, 111, 112, 113, 118, 125, 126, 127, 132, 133, 135, 136, 142, 151, 153, 160, 173, 174, 179, 180, 181, 182, 191, 195, 196, 298]
+    },
+    "wheel": { "rubber": [31], "dark": [295], "metal": ["7-30"] },
+    "lugs": { "rubber": [32] },
+    "spokes": { "metal": [6] },
+    "brake_f": { "plastic": [183] },
+    "upright": { "metal": [75, 114] },
+    "arm_low": { "dark": [73, 99], "metal": [76] },
+    "arm_up": { "dark": [80], "metal": [77, 78, 79] },
+    "tie_rod": { "metal": [64] },
+    "shaft": { "metal": [41] },
+    "coil_tube_f": { "metal": ["74.1", "74.2"] },
+    "coil_rod_f": { "metal": ["74.0"] },
+    "spring_f": { "spring": [254] },
+    "damper_tube_f": { "metal": ["190.1", "190.2"] },
+    "damper_rod_f": { "metal": ["190.0"] },
+    "axle": { "dark": [39, 42, 46, 45, 49, 50, 51], "metal": [44, 47, 54, 55, 56, 57, 58, 59, 60, 61, 149, 150, 187, 143, 144, 145, 146], "plastic": [185, 188] },
+    "propshaft": { "metal": [48, 53, 110] },
+    "arm_trail": { "dark": ["52.0-2", 166], "metal": [128, 129, 165] },
+    "link_up": { "dark": ["159.0"] },
+    "coil_tube_r": { "metal": ["101.0", "101.2", 102] },
+    "coil_rod_r": { "metal": ["101.1"] },
+    "spring_r": { "spring": [252] },
+    "damper_tube_r": { "metal": ["119.1", "119.2"] },
+    "damper_rod_r": { "metal": ["119.0"] },
+    "bar_link": { "metal": [35, 36] },
+    "bar_lever": { "metal": [163, 164] }
+  },
+  "sheets": [0, 1, 2, 3, 69, 72, 287, 288, 289, 290, 292, 293, 294, 295, 299, 300],
+  "dropped": [
+    { "meshes": ["3.1", "3.2"], "reason": "mark of a manufacturer in the grille" },
+    { "meshes": [255, 256, 257], "reason": "second copy of 187, 188 and 189" },
+    { "meshes": [184, 186, 189], "reason": "brake discs of 1770 triangles, plain discs of the same size stand in their place" },
+    { "meshes": ["225-249", 250, 251, 297], "reason": "rear left wheel, the front left one is used again" },
+    { "meshes": ["197-224"], "reason": "front right wheel, mirrored from the left" },
+    { "meshes": ["258-284", 296, 253], "reason": "rear right wheel and spring, mirrored from the left" },
+    { "meshes": [33, 34, 43, 100, 115, 116, 117, 175, 176, 177, 178, 192, 193, 194, 285, 286], "reason": "front right suspension, mirrored from the left" },
+    { "meshes": ["52.3-5", "159.1", 137, 147, 148, 161, 162, 167, 168, 169, 170, 171, 172], "reason": "rear right suspension, mirrored from the left" }
+  ]
+}
