@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <tuple>
 
 #include "tire/footprint.h"
 
@@ -20,7 +21,6 @@ constexpr float kFilm = 0.004f;            // m of soil that cannot be squeezed 
 constexpr float kLiftDepth = 0.1f;         // m of immersion at which the lift pressure is fully developed
 constexpr float kFastestSqueeze = 5;       // m/s, beyond this the viscous resistance no longer grows
 constexpr float kMostLoad = 2.5e5f;        // N
-constexpr float kShearDamping = 0.01f;     // s
 constexpr float kBaseShear = 0.01f;        // m
 constexpr float kWallShear = 0.03f;        // m
 constexpr float kSmallestSqueeze = 1e-7f;  // m per step
@@ -55,23 +55,6 @@ struct SoilState {
     return params.lift * 0.5f * c.density * (1 + c.moisture) * speed_squared * saturate(depth / kLiftDepth);
   }
 };
-
-// Friction that follows the distance slid, so it needs no slip ratio and holds at a standstill.
-struct Hold {
-  Vec3 direction;    // of the force on the tread
-  float mobilised;   // 0..1 of the full grip
-  float stiffening;  // 1/m, how fast the mobilised share still grows with the distance
-};
-Hold hold_against(Vec3& shear, const Vec3& slide, float shear_k, float tread_speed, float contact_length, float dt) {
-  // The turning tread carries its displacement out of the contact.
-  shear = (shear + slide * static_cast<double>(dt)) / (1 + dt * std::abs(tread_speed) / contact_length);
-  const double longest = 4 * shear_k;
-  if (length(shear) > longest) shear *= longest / length(shear);
-  const Vec3 loaded = shear + slide * static_cast<double>(kShearDamping);
-  const float distance = static_cast<float>(length(loaded));
-  const float left = std::exp(-distance / shear_k);
-  return {loaded * (-1.0 / (distance + 1e-9)), 1 - left, left / shear_k};
-}
 
 // How far the soil gives way in this step, so that tyre pressure = bearing + lift + viscous resistance.
 float squeeze(const SoilState& state, const Material& m, float stiffness, float overlap, float depth, float lift,
@@ -259,24 +242,37 @@ RockContact touch_rocks(const TireParams& params, const WheelMotion& motion, con
 }
 
 // A wheel lying on its side has no footprint; it rests on points of its edges.
-void lie_on_side(const TireParams& params, const WheelMotion& motion, const WheelFrame& frame, const SoilField& soil,
-                 float share, Sums& sums, TireResult& result) {
+void lie_on_side(const TireParams& params, TireState& state, const WheelMotion& motion, const WheelFrame& frame,
+                 const SoilField& soil, float share, float dt, Sums& sums, TireResult& result) {
   constexpr int kPoints = 12;
-  constexpr double kStiffness = 6e4, kDamping = 600;
+  static_assert(2 * kPoints == std::tuple_size_v<decltype(state.edge_shear)>);
+  constexpr double kStiffness = 6e4, kDamping = 600, kReach = 0.3;
+  const auto height = [&](double x, double z) {
+    return static_cast<double>(soil.height(static_cast<float>(motion.center.x + x), static_cast<float>(motion.center.z + z)));
+  };
+  const Vec3 normal = normalized(Vec3{std::clamp((height(-kReach, 0) - height(kReach, 0)) / (2 * kReach), -1.0, 1.0), 1,
+                                      std::clamp((height(0, -kReach) - height(0, kReach)) / (2 * kReach), -1.0, 1.0)});
   const Vec3 spin = frame.axle * static_cast<double>(-motion.omega);
   for (int i = 0; i < 2 * kPoints; ++i) {
+    Vec3& shear = state.edge_shear[static_cast<size_t>(i)];
     const double angle = (i / 2) * (2 * std::numbers::pi / kPoints);
     const Vec3 at = (frame.forward * std::sin(angle) + frame.up * std::cos(angle)) * params.radius +
                     frame.axle * (i % 2 ? 0.5 * params.width : -0.5 * params.width);
-    const Vec3 p = motion.center + at;
-    const double depth = soil.height(static_cast<float>(p.x), static_cast<float>(p.z)) - p.y;
-    if (depth <= 0) continue;
+    const double depth = (height(at.x, at.z) - motion.center.y - at.y) * normal.y;
+    if (depth <= 0) {
+      shear = {};
+      continue;
+    }
     const Vec3 v = motion.velocity + cross(spin, at);
-    const double normal = std::max(0.0, kStiffness * std::min(depth, 0.3) - kDamping * v.y) * share;
-    const Vec3 slide{v.x, 0, v.z};
-    const Vec3 friction = slide * (-params.base_friction * normal / (length(slide) + 0.3));
-    sums.add(at, friction + Vec3{0, normal, 0});
-    result.load += static_cast<float>(normal);
+    const double closing = dot(v, normal);
+    const float load = static_cast<float>(std::max(0.0, kStiffness * std::min(depth, 0.3) - kDamping * closing) * share);
+    shear -= normal * dot(shear, normal);
+    const Hold hold = hold_against(shear, v - normal * closing, kBaseShear, 0, 1, dt);
+    const Vec3 friction = hold.direction * static_cast<double>(params.base_friction * load * hold.mobilised);
+    sums.add(at, friction + normal * static_cast<double>(load));
+    result.load += load;
+    result.spin_torque -= static_cast<float>(dot(cross(at, friction), frame.axle));
+    result.spin_damping += params.base_friction * load * params.radius * params.radius * (kShearDamping + dt) * hold.stiffening;
   }
 }
 
@@ -325,7 +321,11 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
   const Vec3 throw_direction = frame.forward * (omega >= 0 ? -0.77 : 0.77) + Vec3{0, 0.64, 0};
   result.throw_velocity = motion.velocity + throw_direction * (0.7 * std::abs(tread_speed));
 
-  if (frame.upright < 1) lie_on_side(params, motion, frame, soil, 1 - frame.upright, sums, result);
+  if (frame.upright < 1) {
+    lie_on_side(params, state, motion, frame, soil, 1 - frame.upright, dt, sums, result);
+  } else {
+    state.edge_shear = {};
+  }
 
   Footprint print;
   const bool near_ground = frame.upright > 0 && print.gather(soil, frame);

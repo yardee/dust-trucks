@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -62,12 +65,34 @@ struct TireParams {
   std::vector<const float*> tuned_;
 };
 
+constexpr float kShearDamping = 0.01f;  // s
+
+// Friction that follows the distance slid, so it needs no slip ratio and holds at a standstill.
+struct Hold {
+  Vec3 direction;    // of the force on the sliding part
+  float mobilised;   // 0..1 of the full grip
+  float stiffening;  // 1/m, how fast the mobilised share still grows with the distance
+};
+// `shear` is kept between the steps and must be cleared when the contact is lost. A turning tread carries its
+// displacement out of the contact; other parts have a tread speed of 0.
+inline Hold hold_against(Vec3& shear, const Vec3& slide, float shear_k, float tread_speed, float contact_length,
+                         float dt) {
+  shear = (shear + slide * static_cast<double>(dt)) / (1 + dt * std::abs(tread_speed) / contact_length);
+  const double longest = 4 * shear_k;
+  if (length(shear) > longest) shear *= longest / length(shear);
+  const Vec3 loaded = shear + slide * static_cast<double>(kShearDamping);
+  const float distance = static_cast<float>(length(loaded));
+  const float left = std::exp(-distance / shear_k);
+  return {loaded * (-1.0 / (distance + 1e-9)), 1 - left, left / shear_k};
+}
+
 struct TireState {
   float tread_fill = 0;    // 0..1
   float suction = 0;       // N, force needed to break free
   float contact_time = 0;  // s, how long the soil under the tyre has been loaded
   Vec3 shear;              // m, displacement of the tread against the ground
   Vec3 rock_shear;         // m, the same against the rocks, in the plane of the contact
+  std::array<Vec3, 24> edge_shear;  // m, the same for the edges of a wheel lying on its side
   float sinkage = 0;       // m below the surrounding ground
   float slip_speed = 0;    // m/s
   Vec3 pull;               // m, movement since the suction formed

@@ -623,6 +623,53 @@ TEST(wheel_on_its_side_is_carried) {
   CHECK(std::abs(r.force.x) < 1);
 }
 
+// A wheel lying flat on hard ground that rises towards -z, pushed with a constant force in the plane of the ground.
+struct Fallen {
+  double moved, creep;
+  float omega;
+};
+Fallen push_fallen_wheel(double degrees, double push, float omega) {
+  constexpr double kMass = 500, kWeight = kMass * 9.81;
+  const double angle = degrees * M_PI / 180;
+  Rig rig(Ground(kGravel, 0, static_cast<float>(std::tan(angle))));
+  const Quat rot = Quat::from_axis_angle({1, 0, 0}, angle) * Quat::from_axis_angle({0, 0, 1}, M_PI / 2);
+  const Vec3 across = Quat::from_axis_angle({1, 0, 0}, angle) * Vec3{0, 0, 1};
+  Vec3 center{0, 0.16 / std::cos(angle), 0}, velocity, settled;
+  Fallen fallen{0, 0, omega};
+  for (int i = 0; i < 6 * 960; ++i) {
+    const Vec3 previous = center;
+    center += velocity * static_cast<double>(kDt);
+    const TireResult r = step_tire(rig.params, rig.state, {center, previous, velocity, rot, fallen.omega}, rig.soil, {}, kDt);
+    velocity += (r.force + Vec3{0, -kWeight, 0} + across * (push * kWeight)) * (kDt / kMass);
+    fallen.omega = advance_spin(fallen.omega, r.spin_torque, r.spin_damping, kInertia, kDt);
+    if (i == 960) settled = center;
+    if (i > 5 * 960) fallen.creep = std::max(fallen.creep, length(velocity));
+  }
+  fallen.moved = length(center - settled);
+  return fallen;
+}
+
+TEST(wheel_on_its_side_holds_until_pushed_harder_than_its_friction) {
+  const auto held = [](const char* what, const Fallen& f) {
+    std::printf("  %s: moved %.4f m, creeps at %.5f m/s\n", what, f.moved, f.creep);
+    CHECK(f.moved < 0.005);
+    CHECK(f.creep < 0.002);
+  };
+  held("flat, pushed with 0.3 g", push_fallen_wheel(0, 0.3, 0));
+  held("20 deg slope", push_fallen_wheel(20, 0, 0));
+  CHECK(push_fallen_wheel(0, 0.9, 0).moved > 3);
+  // Steeper ground would count as carrying an upright wheel, so the last part of the pull is a push.
+  const Fallen steep = push_fallen_wheel(30, 0.3, 0);
+  std::printf("  30 deg slope, pushed with 0.3 g: moved %.1f m\n", steep.moved);
+  CHECK(steep.moved > 3);
+}
+
+TEST(spin_of_a_wheel_on_its_side_dies_down) {
+  const Fallen f = push_fallen_wheel(0, 0, 20);
+  std::printf("  %.5f rad/s after 6 s\n", f.omega);
+  CHECK(std::abs(f.omega) < 0.01);
+}
+
 TEST(sliders_reach_the_tyre) {
   Tuning tuning;
   TireParams params;
