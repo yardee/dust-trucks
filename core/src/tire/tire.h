@@ -1,0 +1,114 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include "base/tuning.h"
+#include "base/vec.h"
+#include "soil/materials.h"
+#include "soil/soil_field.h"
+#include "tire/rock.h"
+
+namespace dt {
+
+struct TireParams {
+  const Materials* materials = nullptr;  // must be the table the soil field uses
+
+  float radius = 0.46f, width = 0.32f;
+  float wheel_mass = 65;  // limits the stiffness to what a 960 Hz step can integrate
+
+  float pressure = 1.5e5f;  // Pa
+  float carcass = 27;       // 1/m, contact pressure per metre of deflection relative to the inflation
+  float damping = 0.004f;   // s
+  float rolling_resistance = 0.015f;
+  float base_friction = 0.65f, rock_friction = 0.75f;
+
+  float lug_height = 0.018f, void_share = 0.35f;
+  float lug_grip = 3.5f;  // cohesion gained by lugs and buried sides
+
+  float bearing = 1.1f;       // strength under a tyre relative to the plate test in the material file
+  float fresh_strength = 3.2f;// extra strength of soil that had no time to give way
+  float settle_time = 0.07f;    // s
+  float sink_damping = 6000;  // Pa s/m
+  float sink_viscosity = 25;  // 1/m, share of the material's viscosity
+  float slip_sinkage = 0;     // fallback model, loss of strength per m/s of slip
+
+  float lift = 0.08f, plough_drag = 0.09f;  // of the dynamic pressure
+  float plough_speed = 35;                  // m/s, above it the ploughing drag levels off
+  float bow_share = 0.3f, splash_share = 0.12f;
+
+  float dig_efficiency = 1.25f;
+  float dig_cohesion = 4000;  // Pa, halves the digging rate
+  float dig_threshold = 1;    // m/s
+  float tread_stick = 0.5f;   // fill per turn
+  float tread_clear = 4;      // 1/s
+  float packed_loss = 0.6f;
+
+  float wall_grip = 1;
+  float suction = 2;             // times cohesion
+  float suction_time = 2;        // s
+  float suction_release = 0.05f;  // m
+
+  // Same scheme as Materials: sliders take effect when apply_tuning is called. Register once per truck.
+  void add_tunables(Tuning& tuning);
+  void apply_tuning();
+
+  double tread_capacity_kg() const;
+
+ private:
+  std::vector<const float*> tuned_;
+};
+
+struct TireState {
+  float tread_fill = 0;    // 0..1
+  float suction = 0;       // N, force needed to break free
+  float contact_time = 0;  // s, how long the soil under the tyre has been loaded
+  Vec3 shear;              // m, displacement of the tread against the ground
+  float sinkage = 0;       // m below the surrounding ground
+  float slip_speed = 0;    // m/s
+  Vec3 pull;               // m, movement since the suction formed
+};
+
+struct WheelMotion {
+  Vec3 center, prev_center, velocity;
+  Quat rot;     // axle along +x; whether it includes the spin does not matter
+  float omega;  // rad/s, positive rolls towards -z of the wheel
+};
+
+struct Splash {
+  double kg = 0;
+  Vec3 position, velocity;
+};
+
+struct TireResult {
+  Vec3 force;             // N on the wheel, world axes
+  Vec3 moment;            // N m about the wheel centre, without the part about the axle
+  float spin_torque = 0;  // N m from the ground, in the direction of omega
+  // Soil that left the field and must be put back by the caller: thrown by the tread and pushed aside.
+  double removed_kg = 0;
+  Vec3 throw_velocity, throw_position;
+  Splash splash[2];
+
+  float spin_damping = 0;  // N m s, how fast the torque falls with omega; see advance_spin
+  float load = 0;          // N
+  float suction_released = 0;  // N, only in the step in which the soil lets go
+  float moisture = 0;
+  uint8_t material = 0;
+};
+
+// Call at 960 Hz. Changes the soil under the wheel. Soil taken from the field equals removed_kg, the
+// splashes and the growth of tread_mass.
+TireResult step_tire(const TireParams& params, TireState& state, const WheelMotion& motion, SoilField& soil,
+                     std::span<const Rock> rocks, float dt);
+
+inline double tread_mass(const TireParams& params, const TireState& state) {
+  return state.tread_fill * params.tread_capacity_kg();
+}
+
+// Stays stable at any grip. `torque` is the sum of the drive, brake and ground torques.
+inline float advance_spin(float omega, float torque, float spin_damping, float inertia, float dt) {
+  return omega + dt * torque / (inertia + dt * spin_damping);
+}
+
+}  // namespace dt
