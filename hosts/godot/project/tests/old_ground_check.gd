@@ -1,5 +1,5 @@
 # The viewer follows the truck into the mud, is put back to the start with it and returns to its ruts. The ground must
-# look the same as in a shell that has just started at that moment.
+# look the same as in a shell that has just started at that moment, also on the far map while the viewer is away.
 extends Node
 
 const TICKS_PER_FRAME := 4
@@ -24,6 +24,10 @@ func _ready() -> void:
 	while host.get_tick() < ticks:
 		host.step(mini(TICKS_PER_FRAME, ticks - host.get_tick()))
 		main.show_frame()
+	# The far map goes to the GPU only twice a second.
+	await get_tree().create_timer(0.6).timeout
+	main.show_frame()
+	var far := _far_ruts()
 	var hash_before := host.get_state_hash()
 	var returned := await _pictures()
 
@@ -36,6 +40,13 @@ func _ready() -> void:
 	main.terrain.setup(host, Vector2(240, 900))
 	main._remember_ground()
 	main.terrain.set_look("untouched", untouched)
+	var fresh_far := _far_ruts()
+	var lost := 0
+	var ruts := 0
+	for i in fresh_far.size():
+		ruts += int(fresh_far[i] > 50)
+		# No closer comparison, because the mud goes on settling where the viewer no longer sees it.
+		lost += int(fresh_far[i] > 50 and far[i] <= FAINT)
 	var fresh := await _pictures()
 
 	var worst := 0
@@ -51,9 +62,21 @@ func _ready() -> void:
 				returned[i].save_png(main.options["save"] + "_returned.png")
 				fresh[i].save_png(main.options["save"] + "_fresh.png")
 	var same_moment: bool = hash_before == host.get_state_hash()
+	print("far map: %d of %d cells with ruts are missing" % [lost, ruts])
 	print("old ground: at most %d differing bytes in %d views, from z = %.1f%s" % [worst, PLACES.size(), worst_place,
 			"" if same_moment else "; the moments differ"])
-	get_tree().quit(0 if worst <= MOST_DIFFERENT and same_moment else 1)
+	get_tree().quit(0 if worst <= MOST_DIFFERENT and same_moment and lost == 0 and ruts > 20 else 1)
+
+
+# How deep the cells of the far map lie below the untouched ground.
+func _far_ruts() -> PackedByteArray:
+	var map := RenderingServer.texture_2d_get(main.terrain.far_material.get_shader_parameter("far_surfaces"))
+	map.clear_mipmaps()
+	var bytes := map.get_data()
+	var ruts := PackedByteArray()
+	for i in range(3, bytes.size(), 4):
+		ruts.append(bytes[i])
+	return ruts
 
 
 func _pictures() -> Array[Image]:

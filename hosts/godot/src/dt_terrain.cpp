@@ -18,6 +18,7 @@ namespace {
 
 constexpr double kRadius[] = {15, 30, 60, 120};  // m, the rings of the core
 constexpr double kFresh = 2;                     // m beyond its ring up to which a tile is drawn; the core sends 3 m
+constexpr double kForget = 1.5;                  // times the radius of its ring, how long the core remembers a tile
 constexpr int kLast = 3;
 constexpr float kSkirt = 0.5f;                   // m
 constexpr int kTilesPerFrame = 64;
@@ -254,6 +255,9 @@ bool DtTerrain::held(const Place &p) {
 }
 
 void DtTerrain::store(const dt_tile &tile) {
+  if (tile.lod == kLast) store_far(tile);
+  // Such a tile comes only for the far map, and its slot may belong to one around the viewer.
+  if (nearest(viewer_, tile.lod, tile.tx, tile.tz) > kForget * kRadius[tile.lod]) return;
   const Place place{tile.lod, tile.tx, tile.tz};
   Slot &s = slot(place);
   const bool same = held(place);
@@ -285,7 +289,6 @@ void DtTerrain::store(const dt_tile &tile) {
   RenderingServer::get_singleton()->texture_2d_update(
       levels_[tile.lod].surfaces, image_of(kSamples, kSamples, false, Image::FORMAT_RGBA8, bytes),
       layer(tile.tx, tile.tz));
-  if (tile.lod == kLast) store_far(tile);
 }
 
 // Gives two neighbours the samples just beyond their common edge; b follows a.

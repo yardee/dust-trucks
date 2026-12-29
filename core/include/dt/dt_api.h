@@ -77,7 +77,10 @@ void        dt_stop(dt_sim*);
 void        dt_step(dt_sim*, int ticks);              /* only while stopped */
 void        dt_set_input(dt_sim*, const dt_input*);
 int         dt_get_frame(dt_sim*, dt_frame*);         /* interpolated to now; latest tick while stopped */
-/* Nearest first, only new or changed tiles. Their data stays valid until the next dt_take_tiles. */
+/* Nearest first, only new or changed tiles, in rings of 15, 30, 60 and 120 m around the viewer. A tile farther away than
+ * 1.5 times the radius of its ring is forgotten and comes again when the viewer returns. A change that the last level
+ * has not shown yet still comes from there, for hosts that keep a map of the distance.
+ * The data stays valid until the next dt_take_tiles. */
 int         dt_take_tiles(dt_sim*, dt_vec3 viewer, dt_tile* out, int max);
 int         dt_get_clods(dt_sim*, dt_clod* out, int max);
 int         dt_get_spray(dt_sim*, dt_spray* out, int max);

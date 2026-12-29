@@ -53,6 +53,7 @@ void GroundView::restart(const Simulation& simulation) {
   const std::lock_guard lock(mutex_);
   news_.clear();
   patches_.clear();
+  given_up_.clear();
   sent_.clear();
 }
 
@@ -114,7 +115,12 @@ GroundView::PatchPtr GroundView::make_patch(Key key, const Cell* cells, Known& k
 
 void GroundView::share(Key key, PatchPtr patch) {
   const std::lock_guard lock(mutex_);
-  news_[key] = std::move(patch);
+  news_[key] = {std::move(patch), false};
+}
+
+void GroundView::give_up(Key key) {
+  const std::lock_guard lock(mutex_);
+  news_[key].given_up = true;
 }
 
 void GroundView::follow(const Simulation& simulation, bool everything_now) {
@@ -135,7 +141,7 @@ void GroundView::follow(const Simulation& simulation, bool everything_now) {
         share(key, make_patch(key, tile.cells, known));
         known.shared = true;
       } else if (known.shared) {
-        share(key, nullptr);
+        give_up(key);
         known = {};
       }
     });
@@ -149,7 +155,7 @@ void GroundView::follow(const Simulation& simulation, bool everything_now) {
   for (auto& [key, known] : known_) {
     const double d = distance(key);
     if (known.shared && d > kDrop) {
-      share(key, nullptr);
+      give_up(key);
       known = {};
     } else if (!known.shared && d < kLoad) {
       if (!everything_now && ++loads > kMostLoads) {
@@ -173,16 +179,47 @@ void GroundView::look_from(const Vec3& viewer) {
 }
 
 // The last samples of a tile lie on the first cells of the next one.
-void GroundView::mark_changed(Key key) {
-  for (int lod = 0; lod < kLevels; ++lod) {
-    const int inside = (1 << lod) - 1;
-    for (int dx = (key.x & inside) == 0 ? -1 : 0; dx <= 0; ++dx) {
-      for (int dz = (key.z & inside) == 0 ? -1 : 0; dz <= 0; ++dz) {
-        const auto it = sent_.find({lod, (key.x >> lod) + dx, (key.z >> lod) + dz});
-        if (it != sent_.end()) it->second = true;
-      }
+template <class F>
+bool GroundView::any_tile_with(Key key, int lod, F&& f) {
+  const int inside = (1 << lod) - 1;
+  for (int dx = (key.x & inside) == 0 ? -1 : 0; dx <= 0; ++dx) {
+    for (int dz = (key.z & inside) == 0 ? -1 : 0; dz <= 0; ++dz) {
+      if (f(TileKey{lod, (key.x >> lod) + dx, (key.z >> lod) + dz})) return true;
     }
   }
+  return false;
+}
+
+void GroundView::mark_changed(Key key) {
+  for (int lod = 0; lod < kLevels; ++lod) {
+    any_tile_with(key, lod, [&](const TileKey& tile) {
+      const auto it = sent_.find(tile);
+      if (it != sent_.end()) it->second = true;
+      return false;
+    });
+  }
+}
+
+bool GroundView::complete(const TileKey& key) const {
+  const int patches = 1 << key.lod;
+  for (int z = 0; z <= patches; ++z) {
+    for (int x = 0; x <= patches; ++x) {
+      const auto it = patches_.find({key.x * patches + x, key.z * patches + z});
+      if (it != patches_.end() && !it->second) return false;
+    }
+  }
+  return true;
+}
+
+void GroundView::drop_given_up() {
+  std::erase_if(given_up_, [&](const Key& key) {
+    const bool awaited = any_tile_with(key, kLevels - 1, [&](const TileKey& tile) {
+      const auto it = sent_.find(tile);
+      return it != sent_.end() && it->second;
+    });
+    if (!awaited) patches_[key] = nullptr;
+    return !awaited;
+  });
 }
 
 void GroundView::build(const TileKey& key, Buffer& buffer) const {
@@ -218,26 +255,30 @@ void GroundView::build(const TileKey& key, Buffer& buffer) const {
 }
 
 int GroundView::take(dt_tile* out, int max) {
-  std::unordered_map<Key, PatchPtr, KeyHash> news;
+  constexpr int kLast = kLevels - 1;
+  std::unordered_map<Key, News, KeyHash> news;
   {
     const std::lock_guard lock(mutex_);
     news.swap(news_);
   }
-  for (auto& [key, patch] : news) {
-    if (!patch) {
-      patches_.erase(key);
-      continue;
+  for (auto& [key, item] : news) {
+    if (item.patch) {
+      patches_[key] = std::move(item.patch);
+      given_up_.erase(key);
+      mark_changed(key);
     }
-    patches_[key] = std::move(patch);
-    mark_changed(key);
+    if (item.given_up) given_up_.insert(key);
   }
 
+  const auto distance_of = [&](const TileKey& key) {
+    const double size = kPatchSize * (1 << key.lod);
+    return nearest(viewer_, key.x * size, key.z * size, size);
+  };
   if (ground_distance(viewer_, purged_from_) > kScanStep) {
     purged_from_ = viewer_;
     std::erase_if(sent_, [&](const auto& entry) {
-      const TileKey& key = entry.first;
-      const double size = kPatchSize * (1 << key.lod);
-      return nearest(viewer_, key.x * size, key.z * size, size) > kForget * kRadius[key.lod];
+      const auto& [key, changed] = entry;
+      return distance_of(key) > kForget * kRadius[key.lod] && !(changed && key.lod == kLast && complete(key));
     });
   }
 
@@ -257,16 +298,23 @@ int GroundView::take(dt_tile* out, int max) {
       }
     }
   }
+  for (const auto& [key, changed] : sent_) {
+    if (!changed || key.lod != kLast) continue;
+    const double distance = distance_of(key);
+    if (distance > kRadius[kLast] + kMargin && complete(key)) choices.push_back({distance, key.lod, key.z, key.x});
+  }
   const size_t count = std::min(choices.size(), static_cast<size_t>(max));
   std::partial_sort(choices.begin(), choices.begin() + static_cast<std::ptrdiff_t>(count), choices.end());
   while (buffers_.size() < count) buffers_.push_back(std::make_unique<Buffer>());
   for (size_t i = 0; i < count; ++i) {
     const auto [distance, lod, z, x] = choices[i];
     build({lod, x, z}, *buffers_[i]);
-    sent_[{lod, x, z}] = false;
+    if (distance > kForget * kRadius[lod]) sent_.erase({lod, x, z});
+    else sent_[{lod, x, z}] = false;
     out[i] = {.tx = x, .tz = z, .version = ++version_, .lod = static_cast<uint8_t>(lod), .height = buffers_[i]->height,
               .surface = buffers_[i]->surface};
   }
+  drop_given_up();
   return static_cast<int>(count);
 }
 

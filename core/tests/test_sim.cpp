@@ -969,3 +969,85 @@ TEST(own_ruts_available_at_60_m) {
     CHECK(deepest < -0.03);
   }
 }
+
+namespace {
+
+// The coarsest tiles as a host keeps them for the distance.
+struct FarMap {
+  SimPtr sim = create();
+  TileMap tiles;
+
+  FarMap() {
+    for (const float z : {-50.0f, 70.0f, 190.0f}) see({0, 1.5f, z});
+  }
+  int see(dt_vec3 viewer) {
+    TileMap news;
+    take_all(sim.get(), viewer, news);
+    int count = 0;
+    for (auto& [key, tile] : news) {
+      if (std::get<0>(key) != 3) continue;
+      tiles[key] = std::move(tile);
+      ++count;
+    }
+    return count;
+  }
+  void drive_to(float z) {
+    const dt_input input = pedals(1);
+    dt_set_input(sim.get(), &input);
+    while (frame_of(sim.get()).body.pos.z > z) {
+      dt_step(sim.get(), 4);
+      see(frame_of(sim.get()).camera.pos);
+    }
+  }
+};
+
+int rutted_samples(const TileMap& tiles) {
+  int count = 0;
+  for (const auto& [key, tile] : tiles) {
+    for (size_t k = 3; k < tile.surface.size(); k += 4) count += tile.surface[k] > 50;
+  }
+  return count;
+}
+
+}  // namespace
+
+TEST(ruts_reach_the_far_map_when_the_viewer_is_put_away) {
+  // Still remembered, forgotten at once, and beyond the reach of every ring.
+  for (const float away : {200.0f, 290.0f, 5000.0f}) {
+    FarMap far;
+    far.drive_to(60);
+    far.see({0, 1.5f, away});
+    CHECK(far.see({0, 1.5f, away}) == 0);
+    const int kept = rutted_samples(far.tiles);
+    const TileMap before = far.tiles;
+
+    far.see({0, 1.5f, 6000});
+    far.see({0, 1.5f, 160});
+    int different = 0;
+    double off = 0;
+    for (const auto& [key, tile] : before) {
+      const Tile& now = far.tiles[key];
+      different += tile.surface != now.surface;
+      for (size_t k = 0; k < tile.height.size(); ++k) off = std::max<double>(off, std::abs(tile.height[k] - now.height[k]));
+    }
+    std::printf("  put to z = %.0f: %d rutted samples of %d, %d tiles differ, heights by %.2f mm\n", away, kept,
+                rutted_samples(far.tiles), different, 1000 * off);
+    CHECK(kept > 50);
+    CHECK(different == 0);
+    CHECK(off < 1e-4);
+  }
+}
+
+TEST(far_tiles_do_not_lose_ruts_that_are_no_longer_loaded) {
+  FarMap far;
+  far.drive_to(45);
+  far.see({0, 1.5f, 130});
+  // The tile that ends at z = 64 stays known although its far half is given up and does not come back.
+  far.see({0, 1.5f, 235});
+  const int before = rutted_samples(far.tiles);
+  far.see({0, 1.5f, 200});
+  const int after = rutted_samples(far.tiles);
+  std::printf("  %d rutted samples before, %d after\n", before, after);
+  CHECK(before > 200);
+  CHECK(after == before);
+}

@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "dt/dt_api.h"
@@ -18,6 +19,8 @@ namespace dt {
 // A tile of level `lod` is delivered when it reaches into the ring from kRadius[lod - 1] to kRadius[lod], so the
 // finest tiles form a disc and every coarser level a ring around it. A delivered tile comes again when it changes.
 // Beyond kForget times its radius it is forgotten and comes again once the viewer has returned.
+// A changed tile of the last level also comes beyond its ring, so that a host can keep a map of the distance: the
+// viewer may be put away while the finer rings still cover the change.
 class GroundView {
  public:
   static constexpr int kLevels = 4;
@@ -71,6 +74,10 @@ class GroundView {
   };
   using PatchPtr = std::shared_ptr<const Patch>;
 
+  struct News {
+    PatchPtr patch;         // null when only the end of the patch is news
+    bool given_up = false;  // too far away to be kept up to date
+  };
   struct Known {
     bool shared = false;
     std::shared_ptr<const Heights> untouched;
@@ -84,7 +91,13 @@ class GroundView {
   Surface untouched_surface(float x, float z) const;
   PatchPtr make_patch(Key key, const Cell* cells, Known& known) const;
   void share(Key key, PatchPtr patch);
+  void give_up(Key key);
+  // Calls f for every tile of a level that shows the patch, until it returns true. Returns whether it did.
+  template <class F>
+  static bool any_tile_with(Key key, int lod, F&& f);
   void mark_changed(Key key);
+  bool complete(const TileKey& key) const;
+  void drop_given_up();
   void build(const TileKey& key, Buffer& buffer) const;
 
   // Read by both threads, changed only by restart.
@@ -99,12 +112,13 @@ class GroundView {
 
   std::mutex mutex_;
   std::optional<Vec3> shared_viewer_;
-  std::unordered_map<Key, PatchPtr, KeyHash> news_;  // null: too far away
+  std::unordered_map<Key, News, KeyHash> news_;
 
   // Host thread.
   Vec3 viewer_, purged_from_;
   uint32_t version_ = 0;
-  std::unordered_map<Key, PatchPtr, KeyHash> patches_;
+  std::unordered_map<Key, PatchPtr, KeyHash> patches_;   // null: changed, but too far away to be known
+  std::unordered_set<Key, KeyHash> given_up_;            // kept in patches_ for tiles that wait to be sent
   std::unordered_map<TileKey, bool, KeyHash> sent_;  // true when it has changed since
   std::vector<std::unique_ptr<Buffer>> buffers_;
 };
