@@ -96,7 +96,7 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 
 	// Wheels press the lumps flat; a wall that broke off is rougher than anything else.
 	float strength = mix(1.0, 0.35, smoothstep(0.3, 1.0, packed) * (1.0 - won.w)) * mix(1.0, 1.5, cut * mud);
-	strength *= mix(1.0, 0.6, won.w * lane);
+	strength *= mix(1.0, 0.45, won.w * lane);
 	slope *= strength;
 
 	// The same shapes again, five times larger: they carry the picture where the small ones are finer than a pixel.
@@ -111,9 +111,11 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 	albedo *= (0.72 + 0.56 * lumps.b) * (0.7 + 0.6 * patches.a) * (0.72 + 0.56 * regions.a);
 	albedo *= mix(1.0, 0.82, max(rut, cut) * mud);
 
-	// Fine material fills the lane, loose stones lie beside it.
+	// Fine earth is packed between the stones of the lane; those that wheels threw out lie bare along its edge.
 	float stones = won.w;
-	albedo *= mix(vec3(1.0), vec3(0.78, 0.74, 0.70), stones * lane);
+	float edge = smoothstep(0.24, 0.32, firm) * (1.0 - smoothstep(0.36, 0.52, firm));
+	albedo = mix(albedo, vec3(0.080, 0.060, 0.042) * (0.6 + 0.8 * lumps.b), 0.55 * stones * lane);
+	albedo *= 1.0 + stones * (0.15 * wild + 0.5 * edge);
 
 	// It has rained: gravel is damp in patches although the simulation counts it as dry.
 	float damp = stones * (0.55 + 0.25 * lane) * smoothstep(0.62, 0.38, patches.b);
