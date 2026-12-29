@@ -338,6 +338,40 @@ TEST(mud_does_not_drown_the_engine) {
   CHECK(level(&AudioMix::mud) < level(&AudioMix::engine) + 2);
 }
 
+// Short decaying tones at random moments are heard as drops of water, not as stones.
+TEST(gravel_is_dry_and_grainy) {
+  for (const float speed : {5.0f, 15.0f, 30.0f}) {
+    AudioMix mix{1, 0, 0, 0, 0, 0, 0};
+    mix.gravel = 1;
+    Synth synth;
+    synth.set_mix(mix);
+    std::vector<float> out;
+    render(synth, driving(3000, 0.5f, speed, kGravel), 2, out);
+    const std::vector<float> x = mono(out);
+
+    constexpr size_t kWindow = 256;
+    double flatness = 0, weight = 0, square = 0, fourth = 0;
+    for (size_t i = 24000; i + kWindow <= x.size(); i += kWindow) {
+      double log_sum = 0, sum = 0;
+      int count = 0;
+      for (double hz = 750; hz < 8000; hz += 375) {
+        const double a = amplitude(x, i, kWindow, hz, 48000), power = a * a + 1e-16;
+        log_sum += std::log(power);
+        sum += power;
+        ++count;
+      }
+      flatness += count * std::exp(log_sum / count);
+      weight += sum;
+    }
+    for (const float v : x) {
+      square += double{v} * v;
+      fourth += double{v} * v * v * v;
+    }
+    CHECK(flatness / weight > 0.25);
+    CHECK(fourth * static_cast<double>(x.size()) / (square * square) > 5);  // 3 is an even hiss
+  }
+}
+
 TEST(events_sound_once) {
   const auto energy = [](const std::vector<float>& x, size_t from, size_t to) {
     double sum = 0;
