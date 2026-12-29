@@ -249,6 +249,22 @@ TEST(rocking_presses_come_in_gently) {
   CHECK_NEAR(run(again.shaper, keys(0, 1), 0, 0.7f).throttle, 1, 0.01);
 }
 
+TEST(backing_out_of_deep_ground_starts_with_a_tap) {
+  constexpr float kMud = 0.25f, kSand = 0.16f;
+  Shaper mud, sand, forward;
+  CHECK_NEAR(run(mud.shaper, keys(0, 1), {0, 0, kMud}, 2).throttle, 0.35, 0.01);
+  CHECK_IN_RANGE(run(mud.shaper, keys(0, 1), {-5, 5, kMud}, 1).throttle, 0.5, 0.7);
+  CHECK_NEAR(run(sand.shaper, keys(0, 1), {0, 0, kSand}, 2).throttle, 1, 0.01);
+  CHECK_NEAR(run(forward.shaper, keys(1), {0, 0, kMud}, 2).throttle, 1, 0.01);
+
+  // Also after braking to a stop with the same key, and when it is pressed once more.
+  Shaper braked;
+  run(braked.shaper, keys(0, 1), {8, 8, kMud}, 1);
+  CHECK_NEAR(run(braked.shaper, keys(0, 1), {0, 0, kMud}, 2).throttle, 0.35, 0.01);
+  run(braked.shaper, keys(0), {0, 0, kMud}, 0.5f);
+  CHECK_NEAR(run(braked.shaper, keys(0, 1), {0, 0, kMud}, 2).throttle, 0.35, 0.01);
+}
+
 TEST(rocking_does_not_wait_at_the_turn) {
   Shaper s;
   run(s.shaper, keys(1), 0, 2);

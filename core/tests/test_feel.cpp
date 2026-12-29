@@ -286,6 +286,38 @@ TEST(rocking_with_whole_key_presses_frees_a_truck_that_spun_its_wheels) {
   CHECK(rock(0, true, 0));
 }
 
+TEST(first_press_after_stopping_in_the_mud_gets_the_truck_out) {
+  // No wheelspin before: the player rolls or brakes to a stop, lets go and holds the key to back out.
+  for (const double lane : {0.0, -6.0, 9.0}) {
+    for (const bool braking : {false, true}) {
+      Drive d(lane);
+      d.approach_mud(30);
+      d.until(9, [&] { return d.z() < 78; }, [&] { d.hold_speed(30); });
+      d.input.digital = 1;
+      CHECK(d.until(8, [&] { return d.kmh() < 0.5; }, [&] { d.pedals(0, braking); }));
+      d.run(0.3, [&] { d.pedals(0); });
+      const double from = d.z(), sunk = d.sinkage(), start = d.time();
+      const bool out = d.until(25, [&] { return d.z() > kMudFront + kHalfTruck; }, [&] { d.pedals(0, 1); });
+      std::printf("  %s to a stop at x = %.0f: %.0f cm deep, %.1f m in %.1f s\n", braking ? "braked" : "rolled", lane,
+                  100 * sunk, d.z() - from, d.time() - start);
+      CHECK(out);
+    }
+  }
+}
+
+TEST(held_key_digs_in_when_the_truck_crawls_into_the_mud) {
+  for (const double lane : {0.0, -6.0, 9.0}) {
+    Drive d(lane);
+    d.approach_mud(10);
+    d.input.digital = 1;
+    const bool through = d.until(20, [&] { return d.through_mud(); }, [&] { d.pedals(1); });
+    std::printf("  W held at x = %.0f: %.1f m into the mud, %.0f cm deep\n", lane, kMudFront - d.z(), 100 * d.sinkage());
+    CHECK(!through);
+    CHECK(d.kmh() < 1);
+    CHECK(d.sinkage() > 0.3);
+  }
+}
+
 TEST(second_pass_feels_first_rut) {
   // Rolls through the mud without drive, twice from the same place with the same speed. The second time also beside
   // the old ruts, to tell their effect from that of the way there.
