@@ -1,7 +1,7 @@
 // Dust that hangs in the air and the dark haze close behind a wheel in mud.
 shader_type spatial;
-// Lit per corner by hand: many layers lie over each other and the lights of the engine would cost too much here.
-render_mode skip_vertex_transform, blend_mix, depth_draw_never, cull_disabled, unshaded;
+// Lit per corner by hand: many layers lie over each other and the lights and the fog of the engine would cost too much here.
+render_mode skip_vertex_transform, blend_mix, depth_draw_never, cull_disabled, unshaded, fog_disabled;
 
 #include "flight.gdshaderinc"
 
@@ -21,13 +21,15 @@ void vertex() {
 	float haze = MODEL_MATRIX[2].z > 2.5 ? 1.0 : 0.0;
 	Flight f = flight_of(MODEL_MATRIX, mix(0.25, 7.0, haze), mix(wind, vec3(0.0), haze));
 	vec3 center = (VIEW_MATRIX * vec4(f.position, 1.0)).xyz;
-	float size = MODEL_MATRIX[1].z * (1.0 + mix(2.6, 1.4, haze) * (1.0 - exp(-1.6 * f.age)));
+	float size = MODEL_MATRIX[1].z * mix(1.0 + 2.4 * (1.0 - exp(-5.0 * f.age)) + 0.7 * f.age, 1.0 + 1.4 * (1.0 - exp(-1.6 * f.age)), haze);
 	float turn = MODEL_MATRIX[2].y * 40.0 + (MODEL_MATRIX[2].y - 0.5) * f.age;
 	vec2 corner = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * (UV * 2.0 - 1.0);
-	// Nothing to see is not worth a quad.
-	VERTEX = f.alive && -center.z > 1.2 ? center + vec3(corner, 0.0) * size : vec3(0.0, 0.0, 10.0);
 	tint = COLOR;
-	tint.a *= smoothstep(0.0, 0.08, f.share) * pow(1.0 - f.share, 1.3) * smoothstep(1.2, 4.5, -center.z);
+	// A piece around the camera costs a layer over the whole picture and shows nothing but fog.
+	float covers = size / max(-center.z, 0.01);
+	tint.a *= smoothstep(0.0, 0.03, f.share) * pow(1.0 - f.share, 1.3) * smoothstep(1.0, 0.45, covers) * smoothstep(1.2, 2.8, -center.z);
+	// Nothing to see is not worth a quad.
+	VERTEX = f.alive && tint.a > 0.01 ? center + vec3(corner, 0.0) * size : vec3(0.0, 0.0, 10.0);
 	// Grains send most of the light on, so dust glows against the sun.
 	vec3 sun = mat3(VIEW_MATRIX) * to_sun;
 	float towards = max(dot(sun, normalize(center)), 0.0);
@@ -45,10 +47,12 @@ void fragment() {
 		discard;
 	}
 	vec4 wide = texture(noise_map, vec3(p * 0.21, piece.x * 9.0 + piece.z * 0.12));
-	float body = smoothstep(0.25, 0.95, 0.6 * wide.r + 0.4 * wide.b + 0.55 * round_ - 0.15 - 0.25 * piece.z);
+	// Billows with an edge and shaded hollows, or the plume would be a flat fog.
+	float dense = 0.75 * wide.r + 0.25 * wide.b + 0.55 * round_ - 0.25 * piece.z;
+	float body = smoothstep(0.42, 0.88, dense);
 	float behind = textureLod(depth_map, SCREEN_UV, 0.0).r;
 	vec4 there = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, behind, 1.0);
 	float room = VERTEX.z - there.z / there.w;
-	ALBEDO = tint.rgb * light_here;
-	ALPHA = tint.a * body * smoothstep(0.0, 1.0, round_ * 1.6) * smoothstep(0.0, 0.6 * thickness, room);
+	ALBEDO = tint.rgb * light_here * mix(0.62, 1.22, smoothstep(0.35, 1.0, dense)) * (0.8 + 0.4 * wide.b);
+	ALPHA = tint.a * body * smoothstep(0.0, 1.0, round_ * 2.2) * smoothstep(0.0, 0.6 * thickness, room);
 }

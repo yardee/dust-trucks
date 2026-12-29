@@ -215,18 +215,25 @@ void DtSpray::raise_dust(Step &step, const dt_spray &emitter, size_t source, int
   const Color tint = kDustColor[material];
   auto &owed = owed_[source];
   const float strength = kDustiness[material] * std::min(emitter.amount, 24.0f);
-  for (int n = count_of(owed[0], std::min(4 * strength, 24.0f), step.dt); n > 0; --n) {
+  // By the way driven, or the plume would get thinner the faster the truck is. What a wheel on the spot digs up comes on
+  // top. The front wheels hide behind the body.
+  const float slip = std::abs(step.frame.wheel[wheel].slip_speed);
+  const float per_meter = (wheel < 2 ? 0.8f : 3.2f) * std::sqrt(saturate(strength / 9));
+  const float full = 0.35f + 0.65f * saturate(step.speed / 22);
+  for (int n = count_of(owed[0], std::min(per_meter * (step.speed + 0.5f * slip), 110.0f), step.dt); n > 0; --n) {
     Piece p;
     p.birth = static_cast<float>(time_) - step.dt * random();
-    p.position = at - step.velocity * (static_cast<float>(time_) - p.birth) + around(emitter.size) + Vector3(0, 0.12f, 0);
-    p.velocity = thrown * between(0.1f, 0.4f) + around(0.12f * thrown.length() + 0.4f);
-    p.velocity.y = std::abs(p.velocity.y) * 0.6f;
-    p.size = between(0.35f, 0.7f) + 0.012f * step.speed;
-    p.drag = between(1.6f, 2.8f);
-    p.death = p.birth + between(1.6f, 3.8f);
+    p.position = at - step.velocity * (static_cast<float>(time_) - p.birth) + around(emitter.size) + Vector3(0, 0.15f, 0);
+    // The wake drags the dust along and lifts it.
+    p.velocity = step.velocity * between(0.15f, 0.5f) + (thrown - step.velocity) * between(0.02f, 0.15f) + around(1 + 0.10f * step.speed);
+    p.velocity.y = between(0.6f, 1.6f + 0.17f * step.speed);
+    p.size = between(0.32f, 0.55f) * (0.6f + 0.4f * full);
+    p.drag = between(1.4f, 2.6f);
+    p.death = p.birth + between(1.4f, 3.4f);
     p.seed = random();
     p.kind = KIND_DUST;
-    p.color = Color(tint.r, tint.g, tint.b, between(0.13f, 0.27f) * (0.45f + 0.55f * saturate(strength / 10)));
+    const float shade = between(0.85f, 1.15f);
+    p.color = Color(tint.r * shade, tint.g * shade, tint.b * shade, between(0.45f, 0.70f) * full * (0.4f + 0.6f * saturate(strength / 8)));
     dust_.live.push_back(p);
   }
   // Grains and crumbs, too small for the clods of the core.
