@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await focus()
 	await gamepad()
 	await saved_values()
+	await saved_values_after_a_replay()
 	if failures:
 		print("test_tools: %d failed" % failures)
 		quit(1)
@@ -38,10 +39,12 @@ func _initialize() -> void:
 	quit(1)
 
 
-func start() -> void:
+func start(replay := "") -> void:
 	if main:
 		main.free()
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	if replay:
+		main.options["replay"] = replay
 	root.add_child(main)
 	hud = main.get_node("Hud")
 	await wait(0.3)
@@ -299,6 +302,38 @@ func saved_values() -> void:
 		expect("nejde přečíst" in hud.note.text, "a damaged file is reported: " + damaged)
 		expect(FileAccess.file_exists(settings + ".bad"), "a damaged file is kept aside")
 		expect(is_equal_approx(core_value("tire.wet_grip"), 2.9), "the game starts with the defaults")
+
+
+func saved_values_after_a_replay() -> void:
+	var recording := settings.get_base_dir().path_join("short.rec")
+	var host := DtHost.new()
+	expect(host.open(ProjectSettings.globalize_path("res://").path_join("../../../data").simplify_path(), "test_area", "race_truck", 1)
+			and host.record(recording), "a recording can be made " + host.get_last_error())
+	host.step(24)
+	host.record("")
+	host.free()
+	var saved := '{"values": {"tire.wet_grip": 5.0, "camera.fov_slow": 70.0}}'
+	write(saved)
+	await start(recording)
+	await wait(0.3)
+	expect(is_equal_approx(core_value("tire.wet_grip"), 2.9), "a replay does not use the saved values")
+	hud.panel.rows["audio.engine"]["slider"].value = 0.5
+	expect(is_equal_approx(core_value("audio.engine"), 0.5), "sliders work after a replay")
+	hud.panel.rows["camera.fov_slow"]["slider"].value = 60
+	hud.panel.rows["camera.fov_slow"]["reset"].pressed.emit()
+	await wait(0.9)
+	await start()
+	expect(is_equal_approx(core_value("tire.wet_grip"), 5), "a change after a replay keeps the values saved before")
+	expect(is_equal_approx(core_value("audio.engine"), 0.5), "a change after a replay is saved")
+	expect(not hud.panel.tuning.is_changed("camera.fov_slow"), "a reset after a replay is saved")
+
+	write("{")
+	await start(recording)
+	await wait(0.3)
+	hud.panel.rows["audio.engine"]["slider"].value = 0.5
+	await wait(0.9)
+	expect(FileAccess.get_file_as_string(settings + ".bad") == "{", "a damaged file is kept aside after a replay too")
+	hud.panel.tuning.reset_all()
 
 
 # The engine has no load for a moment while the gearbox shifts.

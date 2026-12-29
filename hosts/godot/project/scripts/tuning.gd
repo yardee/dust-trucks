@@ -13,6 +13,8 @@ var _host: DtHost
 var _path: String
 var _defaults := {}
 var _values := {}
+var _touched := {}  # ids set by the player or from the file
+var _loaded := false
 
 
 func _init(host: DtHost, path := FILE) -> void:
@@ -25,17 +27,8 @@ func _init(host: DtHost, path := FILE) -> void:
 
 
 func load_file() -> void:
-	if not FileAccess.file_exists(_path):
-		return
-	var parser := JSON.new()
-	var saved: Variant = null
-	if parser.parse(FileAccess.get_file_as_string(_path)) == OK and parser.data is Dictionary:
-		saved = parser.data.get("values")
-	if not saved is Dictionary:
-		# Saving would overwrite it, and the player may want to repair it.
-		DirAccess.rename_absolute(_path, _path + ".bad")
-		note = "Uložené ladění nejde přečíst, platí výchozí hodnoty."
-		return
+	_loaded = true
+	var saved := _read_file()
 	var unknown := 0
 	for id: String in saved:
 		if not (_defaults.has(id) and saved[id] is float and set_value(id, saved[id])):
@@ -45,10 +38,29 @@ func load_file() -> void:
 		note = "Uložené ladění: %s se nepodařilo použít." % count(unknown, "hodnotu", "hodnoty", "hodnot")
 
 
+func _read_file() -> Dictionary:
+	if not FileAccess.file_exists(_path):
+		return {}
+	var parser := JSON.new()
+	var saved: Variant = null
+	if parser.parse(FileAccess.get_file_as_string(_path)) == OK and parser.data is Dictionary:
+		saved = parser.data.get("values")
+	if not saved is Dictionary:
+		# Saving would overwrite it, and the player may want to repair it.
+		DirAccess.rename_absolute(_path, _path + ".bad")
+		note = "Uložené ladění nejde přečíst, platí výchozí hodnoty."
+		return {}
+	return saved
+
+
 func save() -> void:
-	var values := {}
-	for id in get_changed():
-		values[id] = _values[id]
+	# After a replay the file holds values that were never loaded.
+	var values := {} if _loaded else _read_file()
+	for id: String in _touched:
+		if is_changed(id):
+			values[id] = _values[id]
+		else:
+			values.erase(id)
 	# A crash while writing must not leave half a file behind.
 	var file := FileAccess.open(_path + ".new", FileAccess.WRITE)
 	if file == null or not file.store_string(JSON.stringify({"values": values}, "\t")):
@@ -87,6 +99,7 @@ func set_value(id: String, value: float) -> bool:
 			return false
 		_values[id] = clampf(value, item["min"], item["max"])
 		unsaved = true
+		_touched[id] = true
 		changed.emit(id)
 		return true
 	return false
