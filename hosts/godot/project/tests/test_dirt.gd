@@ -25,7 +25,7 @@ func _initialize() -> void:
 
 	drive(host, 105, 1500)
 	expect(dirt.get_mean_thickness() < 0.002, "gravel leaves no mud: %.4f" % dirt.get_mean_thickness())
-	expect(spray.get_count() > 50, "gravel gives off dust: %d pieces" % spray.get_count())
+	expect(spray.get_count_of(2) == 0, "wet gravel gives off no dust: %d pieces" % spray.get_count_of(2))
 	drive(host, 85, 300)
 	expect(spray.get_count() > 1000, "mud flies: %d pieces" % spray.get_count())
 	drive(host, 60, 300)
@@ -35,6 +35,8 @@ func _initialize() -> void:
 		var wheel := dirt.get_wheel_dirt(i)
 		expect(wheel.x > 0.4 and wheel.y > 0.4, "wheel %d is covered with wet mud: %s" % [i, wheel])
 		expect(absf(wheel.w - host.get_wheel_state(i)["tread_fill"]) < 0.05, "the tread is as full as in the core: %s" % wheel)
+	drive(host, -40, 600)
+	expect(spray.get_count_of(2) > 50, "dry sand does: %d pieces" % spray.get_count_of(2))
 	drive(host, -60, 600)
 	expect(dirt.get_mean_thickness() > 0.3 * thickness, "mud stays on: %.4f" % dirt.get_mean_thickness())
 
@@ -46,31 +48,30 @@ func _initialize() -> void:
 	expect(host.get_body().origin.distance_to(Vector3(0, 0.65, 250)) < 1, "the truck is back at the start: %s" % host.get_body().origin)
 	expect(dirt.get_mean_thickness() < 0.0001 and dirt.get_wheel_dirt(0).x < 0.01, "the start cleans the truck")
 
-	dust_after_rain(host, truck)
+	puddles(host, truck)
 
 	host.close()
 	print("test_dirt: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
 
 
-# The picture shows damp ground and puddles, so the dust has to follow the picture.
-func dust_after_rain(host: DtHost, truck: Node3D) -> void:
+# Only the picture knows where puddles are, so the spray has to compute the same.
+func puddles(host: DtHost, truck: Node3D) -> void:
 	var spray: DtSpray = truck.spray.spray
 	var shader := FileAccess.get_file_as_string("res://shaders/soil.gdshaderinc") \
 			+ FileAccess.get_file_as_string("res://shaders/ground.gdshaderinc")
 	for line: String in ["PUDDLES = vec4(0.0, 0.42, 0.34, 0.33);", "TURNED = mat2(vec2(0.788, 0.616), vec2(-0.616, 0.788));",
 			"float hollow = 0.45 * patches.b + 0.25 * regions.b + 0.2 * lumps.b + 0.1 * shape.x;",
-			"smoothstep(0.62, 0.38, patches.b)", "smoothstep(0.0, 0.035, filling - hollow)"]:
-		expect(shader.contains(line), "DtSpray.wetness computes what the shader draws: " + line)
-	var wet := 0
-	var dry := 0
-	for i in 1000:
-		var found := spray.wetness(Vector3(fmod(i * 0.37, 12.0) - 6, 0, 110 + 0.14 * i), 3)
-		wet += int(found.x > 0.5)
-		dry += int(found.x < 0.2)
-	expect(wet > 100 and dry > 100, "the lane is wet in places and dry in others: %d, %d of 1000" % [wet, dry])
+			"smoothstep(0.0, 0.035, filling - hollow)"]:
+		expect(shader.contains(line), "DtSpray.puddle computes what the shader draws: " + line)
+	for material in 4:
+		var filled := 0
+		for i in 1000:
+			filled += int(spray.puddle(Vector3(fmod(i * 0.37, 12.0) - 6, 0, 0.14 * i), material) > 0.3)
+		print("material %d: puddles on %.1f %% of the ground" % [material, filled / 10.0])
+		expect(filled < 500 and (filled > 5) == (material != 0), "puddles lie in some places, but not on sand")
 
-	var clouds := {}
+	var drops := {}
 	for hollow: float in [1.0, 0.0]:
 		var noise := Image.create(4, 4, false, Image.FORMAT_RGBA8)
 		noise.fill(Color(0.5, 0.5, hollow, 0.5))
@@ -81,11 +82,9 @@ func dust_after_rain(host: DtHost, truck: Node3D) -> void:
 			host.set_input(0, 0, 0, 0, Vector2.ZERO, 0, false)
 			step(host, 5)
 		drive(host, 130, 1500)
-		clouds[hollow] = [spray.get_count_of(2), spray.get_count_of(0)]
-	print("dust and drops on dry gravel %s, in puddles %s" % [clouds[1.0], clouds[0.0]])
-	expect(clouds[1.0][0] > 50, "dry gravel gives off dust")
-	expect(clouds[0.0][0] == 0, "puddles give off none")
-	expect(clouds[0.0][1] > clouds[1.0][1] + 100, "but water")
+		drops[hollow] = spray.get_count_of(4)
+	print("drops beside puddles %d, in puddles %d" % [drops[1.0], drops[0.0]])
+	expect(drops[0.0] > drops[1.0] + 500, "wheels splash the water of puddles")
 
 
 # Full throttle until the truck has passed `until`.

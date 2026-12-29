@@ -19,7 +19,8 @@ func _initialize() -> void:
 	truck.build(host, JSON.parse_string(FileAccess.get_file_as_string(data.path_join("vehicles/race_truck.json"))))
 	truck._add_rubble(ShaderMaterial.new())
 	wheels(truck)
-	dust()
+	dust(data)
+	drive(105, 1500)
 	wheels(truck)
 	drive(75, 300)
 	clods()
@@ -59,38 +60,47 @@ func wheels(truck: Node3D) -> void:
 			expect(part.visible == (truck.turned[i] > truck.BLUR_FROM), "the smeared parts of wheel %d" % i)
 
 
-# The plume must not get thinner the faster the truck is.
-func dust() -> void:
-	var spray := DtSpray.new()
-	var clouds: Array[MultiMesh] = []
-	for i in 2:
-		var pieces := MultiMesh.new()
-		pieces.transform_format = MultiMesh.TRANSFORM_3D
-		pieces.use_colors = true
-		pieces.instance_count = 12000
-		clouds.append(pieces)
-	spray.setup(clouds[0], clouds[1])
-	var slow := 0.0
-	var fast := 0.0
-	while host.get_body().origin.z > 105:
-		host.set_input(1, 0, 0, 0, Vector2.ZERO, 0, false)
-		step(1)
-		spray.update(host, null)
-		if slow == 0 and host.get_speed_kmh() > 45:
-			slow = _dust_per_meter(spray, clouds[1])
-	fast = _dust_per_meter(spray, clouds[1])
-	expect(host.get_speed_kmh() > 85, "the truck is fast: %.0f km/h" % host.get_speed_kmh())
-	expect(fast > 4 and fast > 0.8 * slow, "dust per metre at 45 km/h: %.1f, at %.0f km/h: %.1f" % [slow, host.get_speed_kmh(), fast])
+# The plume must not get thinner the faster the truck is. Only the sand is dry.
+func dust(data: String) -> void:
+	var speeds := []
+	var plumes := []
+	for limit: float in [60.0, 200.0]:
+		var other := DtHost.new()
+		root.add_child(other)
+		other.open(data, "test_area", "race_truck", 1)
+		var spray := DtSpray.new()
+		var clouds: Array[MultiMesh] = []
+		for i in 2:
+			var pieces := MultiMesh.new()
+			pieces.transform_format = MultiMesh.TRANSFORM_3D
+			pieces.use_colors = true
+			pieces.instance_count = 12000
+			clouds.append(pieces)
+		spray.setup(clouds[0], clouds[1])
+		for i in 3000:
+			if other.get_body().origin.z < -35:
+				break
+			var fast := other.get_speed_kmh() > limit
+			other.set_input(0.0 if fast else 1.0, 0.2 if fast else 0.0, 0, 0, Vector2.ZERO, 0, false)
+			other.step(TICKS)
+			other.refresh()
+			spray.update(other, null)
+		speeds.append(other.get_speed_kmh())
+		plumes.append(_dust_per_meter(spray, clouds[1], other.get_speed_kmh()))
+		other.close()
+		other.free()
+	expect(speeds[0] < 70 and speeds[1] > 100, "the truck is slow and then fast: %s km/h" % [speeds])
+	expect(plumes[1] > 4 and plumes[1] > 0.8 * plumes[0], "dust per metre at %s km/h: %s" % [speeds, plumes])
 
 
-func _dust_per_meter(spray: DtSpray, pieces: MultiMesh) -> float:
+func _dust_per_meter(spray: DtSpray, pieces: MultiMesh, kmh: float) -> float:
 	const SECONDS := 0.5
 	var numbers := pieces.buffer
 	var young := 0
 	for i in pieces.visible_instance_count:
 		if numbers[16 * i + 1] > spray.get_time() - SECONDS:
 			young += 1
-	return young / (SECONDS * host.get_speed_kmh() / 3.6)
+	return young / (SECONDS * kmh / 3.6)
 
 
 func clods() -> void:

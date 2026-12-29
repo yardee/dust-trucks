@@ -14,12 +14,15 @@ varying flat vec4 piece;  // 1 for a card, what lasts less is gone, share of the
 varying flat vec3 sun;    // light, less in the shadow of the truck
 varying flat vec2 cell;
 varying float thickness;
+varying flat float water;
 
 void vertex() {
 	Flight f = fall_of(MODEL_MATRIX);
 	float size = MODEL_MATRIX[1].z;
 	float seed = MODEL_MATRIX[2].y;
-	float card = MODEL_MATRIX[2].z > 0.5 ? 1.0 : 0.0;
+	// See DtSpray.Kind.
+	water = MODEL_MATRIX[2].z > 3.5 ? 1.0 : 0.0;
+	float card = MODEL_MATRIX[2].z - 4.0 * water > 0.5 ? 1.0 : 0.0;
 	vec3 center = (VIEW_MATRIX * vec4(f.position, 1.0)).xyz;
 	vec3 moving = mat3(VIEW_MATRIX) * (f.velocity - carrier);
 	float speed = length(moving.xy);
@@ -41,16 +44,17 @@ void vertex() {
 	float gone = 0.0;
 	float length_;
 	if (card > 0.5) {
-		length_ = width * mix(1.15, 2.0, sideways) + speed * 0.003;
+		length_ = width * mix(1.15, mix(2.0, 2.6, water), sideways) + speed * 0.003;
 		float covers = length_ / max(away, 0.01);
 		opacity = smoothstep(0.0, 0.04, f.share) * smoothstep(1.0, 0.45, f.share) * smoothstep(0.75, 0.30, covers) * smoothstep(1.0, 2.6, away);
-		haze = 1.05 * (1.0 - f.share) * (1.0 - f.share);
+		// Haze is what makes a cloud look like dust.
+		haze = mix(1.05, 0.10, water) * (1.0 - f.share) * (1.0 - f.share);
 		gone = 0.10 + 0.55 * f.share;
 	} else {
 		// A drop thinner than a pixel is a pixel that is partly covered.
 		width = max(width, away * 0.0006);
 		opacity = min(grown * grown / (width * width) * 1.4, 1.0) * smoothstep(1.6, 3.8, away);
-		length_ = width * 1.15 + min(speed * 0.0016, grown * 2.2);
+		length_ = width * 1.15 + min(speed * mix(0.0016, 0.004, water), grown * mix(2.2, 6.0, water));
 	}
 	VERTEX = f.alive && opacity > 0.02 ? center + along * (UV.x * 2.0 - 1.0) * length_ + beside * (UV.y * 2.0 - 1.0) * width : vec3(0.0, 0.0, 10.0);
 	tint = COLOR;
@@ -91,6 +95,12 @@ void fragment() {
 	vec3 light = sun * (0.06 + 0.62 * max(0.8 * dot(normal, to_light) + 0.2, 0.0) + through) + sky_light * (0.85 + 0.45 * dot(normal, to_top));
 	// A drop is as dark as wet mud, the finest ones scatter more.
 	ALBEDO = tint.rgb * light * mix(1.15, 0.80, solid) + shine * 0.16 * sun;
+	if (water > 0.5) {
+		// Muddy water lets the ground shine through and mirrors the sky at its edges.
+		float edge = pow(1.0 - normal.z, 2.0);
+		ALBEDO = mix(tint.rgb * light * 0.8, sky_light * 1.1, 0.25 + 0.6 * edge) + shine * 0.9 * sun;
+		alpha *= mix(0.42, 0.85, max(edge, min(shine, 1.0)));
+	}
 	if (piece.x > 0.5) {
 		float behind = textureLod(depth_map, SCREEN_UV, 0.0).r;
 		vec4 there = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, behind, 1.0);

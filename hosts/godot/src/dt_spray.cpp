@@ -20,10 +20,11 @@ constexpr float kLongestGap = 0.05f;  // s of a frame that are filled with spray
 const Color kWetColor[DT_MATERIAL_COUNT] = {{0.17f, 0.125f, 0.08f}, {0.080f, 0.058f, 0.041f}, {0.103f, 0.074f, 0.050f}, {0.09f, 0.075f, 0.06f}};
 const Color kDustColor[DT_MATERIAL_COUNT] = {{0.60f, 0.47f, 0.31f}, {0.30f, 0.22f, 0.15f}, {0.38f, 0.28f, 0.19f}, {0.47f, 0.42f, 0.35f}};
 // It has rained, only the sand has dried.
-constexpr float kDustiness[DT_MATERIAL_COUNT] = {1.0f, 0.0f, 0.1f, 0.13f};
-// PUDDLES in soil.gdshaderinc, and how damp the ground is between them.
+constexpr float kDustiness[DT_MATERIAL_COUNT] = {1.0f, 0.0f, 0.0f, 0.0f};
+// PUDDLES in soil.gdshaderinc, and how clearly they show.
 constexpr float kPuddles[DT_MATERIAL_COUNT] = {0.0f, 0.42f, 0.34f, 0.33f};
-constexpr float kDamp[DT_MATERIAL_COUNT] = {0.0f, 1.0f, 0.6f, 0.0f};
+constexpr float kFilled[DT_MATERIAL_COUNT] = {0.0f, 1.0f, 0.4f, 1.0f};
+const Color kWater(0.27f, 0.245f, 0.21f);
 
 float saturate(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
@@ -110,8 +111,8 @@ void DtSpray::set_ground(const Ref<Image> &map, const Vector2i &origin, float ce
   map_cell_ = cell;
 }
 
-Vector2 DtSpray::wetness(const Vector3 &at, int material) const {
-  if (noise_.is_null()) return Vector2(kDamp[material], 0);
+float DtSpray::puddle(const Vector3 &at, int material) const {
+  if (noise_.is_null()) return 0;
   const Color patches = sample(**noise_, at.x / 11, at.z / 11);
   const Color regions = sample(**noise_, (0.788f * at.x - 0.616f * at.z) / 83, (0.616f * at.x + 0.788f * at.z) / 83);
   float lane = 1;
@@ -123,13 +124,10 @@ Vector2 DtSpray::wetness(const Vector3 &at, int material) const {
     material = std::clamp(static_cast<int>(std::lround(found.r * 255)), 0, DT_MATERIAL_COUNT - 1);
     lane = smooth(0.3f, 0.6f, found.b) * (1 - smooth(0.78f, 0.95f, found.b));
   }
-  const bool stones = material == DT_MATERIAL_GRAVEL;
   // The shader adds the relief of a few centimetres, here at its mean.
-  const float hollow = 0.45f * patches.b + 0.25f * regions.b + 0.15f, filling = kPuddles[material] * (stones ? lane : 1);
-  float damp = kDamp[material];
-  if (stones) damp = std::max((0.55f + 0.25f * lane) * (1 - smooth(0.38f, 0.62f, patches.b)), 0.9f * smooth(-0.07f, -0.01f, filling - hollow));
-  const float water = smooth(0, 0.035f, filling - hollow);
-  return Vector2(std::max(damp, water), water);
+  const float hollow = 0.45f * patches.b + 0.25f * regions.b + 0.15f;
+  const float filling = kPuddles[material] * (material == DT_MATERIAL_GRAVEL ? lane : 1);
+  return kFilled[material] * smooth(0, 0.035f, filling - hollow);
 }
 
 void DtSpray::update(DtHost *host, const Ref<DtDirt> &dirt) {
@@ -158,18 +156,7 @@ void DtSpray::update(DtHost *host, const Ref<DtDirt> &dirt) {
       const size_t source = static_cast<size_t>(3 * wheel + std::min(of_wheel[static_cast<size_t>(wheel)]++, 2));
       const bool mud = emitters[i].kind != DT_SPRAY_DUST || frame.wheel[wheel].material == DT_MATERIAL_WET_MUD;
       if (mud) throw_mud(step, emitters[i], source, wheel);
-      else {
-        const Vector2 wet = wetness(at, frame.wheel[wheel].material);
-        raise_dust(step, emitters[i], source, wheel, (1 - wet.x) * (1 - wet.x));
-        if (wet.y > 0.3f && frame.wheel[wheel].contact) {
-          // The simulation knows no puddles. The film on the ground sprays up behind the tread.
-          dt_spray film = emitters[i];
-          film.kind = DT_SPRAY_WATER;
-          film.amount = 0.35f * wet.y * step.speed;
-          film.vel.y += 0.16f * step.speed;
-          throw_mud(step, film, source, wheel);
-        }
-      }
+      else raise_dust(step, emitters[i], source, wheel);
     }
     splash(step);
   }
@@ -184,7 +171,7 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
   const Vector3 across = step.body.basis.get_column(0);
   // The core gives the tread one source that throws back and one at each side.
   const bool sideways = std::abs(relative.dot(across)) > 0.35f * relative.length();
-  const Color wet = water ? Color(0.27f, 0.245f, 0.21f) : kWetColor[step.frame.wheel[wheel].material];
+  const Color wet = water ? kWater : kWetColor[step.frame.wheel[wheel].material];
   const float amount = emitter.amount, sunk = saturate(step.frame.wheel[wheel].sinkage / 0.35f);
   auto &owed = owed_[source];
 
@@ -278,7 +265,7 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
 }
 
 void DtSpray::add_mud(Step &step, Piece p, float stickiness) {
-  p.death = std::min(p.death, p.birth + flight(p.velocity, p.drag, 0.45f, p.kind == static_cast<float>(KIND_SHEET) ? 1.5f : 4.0f));
+  p.death = std::min(p.death, p.birth + flight(p.velocity, p.drag, 0.45f, p.kind == static_cast<float>(KIND_SHEET) || p.kind == static_cast<float>(KIND_WATER_SHEET) ? 1.5f : 4.0f));
   DtDirt::Hit hit;
   if (step.dirt && step.dirt->strike(step.to_body.xform(p.position), step.to_body.basis.xform(p.velocity - step.velocity), 0.45f, &hit)) {
     step.dirt->stick(hit.cell, stickiness, 0, 0);
@@ -296,12 +283,12 @@ void DtSpray::add_mud(Step &step, Piece p, float stickiness) {
   mud_.live.push_back(p);
 }
 
-void DtSpray::raise_dust(Step &step, const dt_spray &emitter, size_t source, int wheel, float dry) {
+void DtSpray::raise_dust(Step &step, const dt_spray &emitter, size_t source, int wheel) {
   const Vector3 thrown = to_godot(emitter.vel), at = to_godot(emitter.pos);
   const int material = step.frame.wheel[wheel].material;
   const Color tint = kDustColor[material];
   auto &owed = owed_[source];
-  const float strength = dry * kDustiness[material] * std::min(emitter.amount, 24.0f);
+  const float strength = kDustiness[material] * std::min(emitter.amount, 24.0f);
   // By the way driven, or the plume would get thinner the faster the truck is. What a wheel on the spot digs up comes on
   // top. The front wheels hide behind the body.
   const float slip = std::abs(step.frame.wheel[wheel].slip_speed);
@@ -388,6 +375,33 @@ void DtSpray::splash(Step &step) {
     const Vector3 at = to_godot(w.pose.pos) + Vector3(0, -0.40f, 0) + ahead * 0.35f;
     burst(at, 0.16f, i % 2 ? 1.0f : -1.0f, std::min((1600 * deeper + (i < 2 ? 150 : 40) * sunk) * step.speed, 1800.0f), plough_[i]);
   }
+  // A tyre drives the water of a puddle out to both sides, low and flat when it is slow, as a wall when it is fast.
+  for (size_t i = 0; i < 4; ++i) {
+    const dt_wheel &w = step.frame.wheel[i];
+    const Vector3 ground = to_godot(w.pose.pos) + Vector3(0, -0.42f, 0);
+    const float filled = w.contact && step.speed > 1 ? puddle(ground, w.material) : 0;
+    if (filled < 0.1f) continue;
+    const float v = std::min(step.speed, 20.0f), wall = saturate(step.speed / 14);
+    const float per_meter = (i < 2 ? 280.0f : 140.0f) * filled * (0.35f + 0.65f * wall);
+    for (int n = count_of(splashed_[i], std::min(per_meter * step.speed, 4800.0f), step.dt); n > 0; --n) {
+      Piece p;
+      p.birth = static_cast<float>(time_) - step.dt * random();
+      const float side = random() < 0.5f ? -1.0f : 1.0f, strong = 1 - random() * random();
+      p.position = ground - step.velocity * (static_cast<float>(time_) - p.birth) + across * side * between(0.10f, 0.20f) +
+                   ahead * between(-0.15f, 0.25f) + Vector3(0, between(0, 0.05f), 0);
+      p.velocity = ahead * v * between(0.25f, 0.7f) + across * side * v * strong * between(0.25f, 0.45f + 0.25f * wall) +
+                   Vector3(0, v * strong * between(0.10f, 0.16f + 0.24f * wall) + 0.4f, 0) + around(0.05f * v);
+      const bool sheet = random() < 0.25f;
+      p.kind = sheet ? KIND_WATER_SHEET : KIND_WATER;
+      p.size = sheet ? between(0.12f, 0.22f + 0.14f * wall) : between(0.003f, 0.010f);
+      p.drag = sheet ? between(0.045f, 0.09f) : drag_of(p.size);
+      if (sheet) p.death = p.birth + between(0.25f, 0.55f);
+      p.seed = random();
+      const float shade = between(0.8f, 1.3f);
+      p.color = Color(kWater.r * shade, kWater.g * shade, kWater.b * shade, 1);
+      add_mud(step, p, 0);
+    }
+  }
   if (step.frame.underbody_depth > 0.01f && step.speed > 1.5f && step.dirt) {
     const Vector3 nose(0, -0.25f, step.dirt->get_box_position().z + 0.25f);
     burst(step.body.xform(nose), 0.75f, 0, std::min(step.frame.underbody_depth * step.speed * 700, 1200.0f), nose_);
@@ -421,7 +435,7 @@ void DtSpray::_bind_methods() {
   ClassDB::bind_method(D_METHOD("setup", "mud", "dust"), &DtSpray::setup);
   ClassDB::bind_method(D_METHOD("set_noise", "noise"), &DtSpray::set_noise);
   ClassDB::bind_method(D_METHOD("set_ground", "map", "origin", "cell"), &DtSpray::set_ground);
-  ClassDB::bind_method(D_METHOD("wetness", "at", "material"), &DtSpray::wetness);
+  ClassDB::bind_method(D_METHOD("puddle", "at", "material"), &DtSpray::puddle);
   ClassDB::bind_method(D_METHOD("update", "host", "dirt"), &DtSpray::update);
   ClassDB::bind_method(D_METHOD("get_time"), &DtSpray::get_time);
   ClassDB::bind_static_method("DtSpray", D_METHOD("fall", "velocity", "drag", "age"), &DtSpray::fall);
