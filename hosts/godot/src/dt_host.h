@@ -57,6 +57,7 @@ class DtHost : public godot::Node {
   godot::Vector2 get_rumble() const { return {frame_.rumble_low, frame_.rumble_high}; }
 
   dt_sim *sim() const { return source_->sim; }
+  const dt_frame &frame() const { return frame_; }
 
  protected:
   static void _bind_methods();

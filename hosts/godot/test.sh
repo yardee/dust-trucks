@@ -41,6 +41,7 @@ rm -f "$out/tuning.json"
 check main godot --headless --path "$project" --quit-after 100000 --script res://tests/test_main.gd -- "--settings=$out/tuning.json"
 check tools godot --headless --path "$project" --quit-after 100000 --script res://tests/test_tools.gd -- "--settings=$out/tuning.json"
 check sound godot --headless --path "$project" --quit-after 100000 --script res://tests/test_sound.gd -- "$data" "$out/data-diesel"
+check dirt godot --headless --path "$project" --quit-after 100000 --script res://tests/test_dirt.gd -- "$data"
 check host_hash same_hash "$out/host.log" "$hash_5"
 if [ "${WINDOWS:-1}" != 0 ]; then
   rm -f "$out/shot.png"
