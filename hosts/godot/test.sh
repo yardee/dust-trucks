@@ -66,15 +66,16 @@ chmod +x "$out/idle/godot"
 echo old >"$out/none.png"
 check no_picture refuses "no picture was made" env "PATH=$out/idle:$PATH" "$repository/tools/godot_shot.sh" "$out/drive.rec" 1 "$out/none.png"
 if [ "${WINDOWS:-1}" != 0 ]; then
-  check first_picture godot --path "$project" --quit-after 3000 --resolution 960x540 --audio-driver Dummy \
-    --script res://tests/test_loading.gd -- "--settings=$out/tuning.json"
+  # A window that opens behind another one is never drawn.
+  window=(godot --path "$project" --always-on-top --resolution 960x540 --audio-driver Dummy)
+  check first_picture "${window[@]}" --quit-after 3000 --script res://tests/test_loading.gd -- "--settings=$out/tuning.json"
   rm -f "$out/shot.png"
   check shot "$repository/tools/godot_shot.sh" "$out/drive.rec" "$length" "$out/shot.png"
   check shot_hash same_hash "$out/shot.log" "$hash_end"
   check picture test -s "$out/shot.png"
-  check holes godot --path "$project" --quit-after 3000 --resolution 960x540 --audio-driver Dummy -- \
+  check holes "${window[@]}" --quit-after 3000 -- \
     "--replay=$out/drive.rec" "--seconds=$length" --check=hole "--save=$out/holes.png"
-  check old_ground godot --path "$project" --quit-after 20000 --resolution 960x540 --audio-driver Dummy -- \
+  check old_ground "${window[@]}" --quit-after 20000 -- \
     "--replay=$out/drive.rec" "--seconds=$back_at_start" --check=old_ground "--save=$out/old_ground"
 fi
 if [ "${FULL_SCREEN:-0}" = 1 ]; then
