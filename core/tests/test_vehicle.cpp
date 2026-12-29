@@ -388,6 +388,67 @@ TEST(body_leans_in_corners_and_dives_under_brakes) {
   CHECK_IN_RANGE(dive, -6, -1);
 }
 
+TEST(slides_sideways_without_rolling) {
+  // The truck tips once it is slowed by more than half its track over the height of its centre of mass.
+  constexpr double kTipping = 0.99 / 0.65;
+  struct Case {
+    uint8_t kind;
+    float loose;
+    double most_g;
+  };
+  // Soil heaped up beside the wheels may slow it a little more, but not for long enough to turn it over.
+  for (const Case& c : {Case{kGravel, 0.015f, 1.2}, Case{kGravel, 0.04f, kTipping}, Case{kFirmMud, 0.3f, 1.2 * kTipping}}) {
+    for (const double speed : {10.0, 20.0, 30.0}) {
+      Drive d(Ground(c.kind, c.loose));
+      d.run(1);
+      Body body = d.body();
+      body.velocity = {speed, 0, 0};
+      d.truck.place(body);
+      const double rest = body.position.y;
+      double before = speed, felt = 0, most = 0, upright = 1, highest = 0;
+      d.run(2, [&] {
+        const double now = d.body().velocity.x;
+        // What lasts for about 0.1 s; shorter knocks come from the suspension.
+        felt += ((before - now) / kDt / 9.81 - felt) * 0.05;
+        before = now;
+        most = std::max(most, felt);
+        upright = std::min(upright, d.axis({0, 1, 0}).y);
+        highest = std::max(highest, d.body().position.y - rest);
+      });
+      std::printf("  %s %4.1f cm, %2.0f m/s: slowed by up to %.2f g, upright %.2f, rises %.2f m, %.1f m/s left\n",
+                  c.kind == kGravel ? "gravel" : "firm mud", c.loose * 100, speed, most, upright, highest, d.speed());
+      CHECK(d.finite());
+      CHECK(upright > 0.9);
+      CHECK_IN_RANGE(most, 0.5, c.most_g);
+      CHECK(highest < 0.3);
+    }
+  }
+}
+
+TEST(full_lock_at_speed_slides_instead_of_rolling) {
+  for (const double kmh : {60.0, 100.0, 170.0}) {
+    for (const float throttle : {0.0f, 0.3f, 1.0f}) {
+      Drive d(Ground(kGravel, 0.015f));
+      Body body = at_top_speed();
+      body.velocity *= kmh / 3.6 / length(body.velocity);
+      d.truck.place(body);
+      d.input.throttle = throttle;
+      d.run(0.2);
+      d.input.steer = 1;
+      double upright = 1, highest = 0;
+      d.run(4, [&] {
+        upright = std::min(upright, d.axis({0, 1, 0}).y);
+        highest = std::max(highest, d.body().position.y);
+      });
+      std::printf("  %3.0f km/h, throttle %.1f: upright %.2f, centre of mass up to %.2f m, %.0f km/h left\n", kmh, throttle,
+                  upright, highest, d.speed() * 3.6);
+      CHECK(d.finite());
+      CHECK(upright > 0.9);
+      CHECK(highest < 1);
+    }
+  }
+}
+
 TEST(throttle_steers_the_truck) {
   // The same corner on gravel, then with the throttle opened or closed.
   const auto corner = [](float throttle) {

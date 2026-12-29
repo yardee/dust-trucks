@@ -52,6 +52,7 @@ struct TireParams {
   float packed_loss = 0.6f;
 
   float wall_grip = 1;
+  float wall_speed = 3;          // m/s sideways, above it the push of the soil beside the tyre levels off
   float suction = 2;             // times cohesion
   float suction_time = 2;        // s
   float suction_release = 0.05f;  // m

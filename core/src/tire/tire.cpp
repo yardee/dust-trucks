@@ -512,6 +512,9 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
     constexpr int kStations = 6;
     const float spacing = 2 * std::max(front, 0.1f) / kStations;
     const float mobilised = 1 - std::exp(-std::abs(side_shear) / kWallShear);
+    // A fast tyre climbs onto the soil beside it instead of throwing all of it aside at its own speed.
+    const float side_squared = side_speed * side_speed;
+    const float pushed_squared = side_squared / (1 + side_squared / (params.wall_speed * params.wall_speed));
     for (int i = 0; i < kStations && mobilised > 1e-4f; ++i) {
       const float u = (static_cast<float>(i) + 0.5f - kStations / 2.0f) * spacing;
       const float cosine = std::sqrt(std::max(0.0f, 1 - u * u / (params.radius * params.radius)));
@@ -522,7 +525,7 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
       const Material& m = materials[c.material];
       const float sine = std::sin(m.friction);
       const float passive = (1 + sine) / (1 - sine);
-      const float per_metre = 0.5f * c.density * (kGravity * wall * passive + side_speed * side_speed) * wall +
+      const float per_metre = 0.5f * c.density * (kGravity * wall * passive + pushed_squared) * wall +
                               2 * m.cohesion * wall * std::sqrt(passive);
       const float newtons = params.wall_grip * per_metre * spacing * mobilised * frame.upright;
       sums.add(frame.forward * static_cast<double>(u) - Vec3{0, params.radius * 0.7, 0},

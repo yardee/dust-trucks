@@ -41,6 +41,7 @@ constexpr Slider kSliders[] = {
     {"tire.tread_clear", &TireParams::tread_clear, 1, 0, 20},
     {"tire.packed_loss", &TireParams::packed_loss, 1, 0, 1},
     {"tire.wall_grip", &TireParams::wall_grip, 1, 0, 4},
+    {"tire.wall_speed", &TireParams::wall_speed, 1, 0.5f, 10},
     {"tire.suction", &TireParams::suction, 1, 0, 10},
     {"tire.suction_time", &TireParams::suction_time, 1, 0.1f, 20},
     {"tire.suction_release", &TireParams::suction_release, 1, 0.01f, 0.3f},
