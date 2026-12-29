@@ -184,9 +184,19 @@ TEST(brake_key_backs_up_from_standstill) {
   DriveInput out = run(s.shaper, keys(0, 1), 10, 1);
   CHECK(!out.reverse && out.brake == 1 && out.throttle == 0);
 
-  out = run(s.shaper, keys(0, 1), 0, 0.1f);
+  // Whoever brakes to a stop wants to stand, so the truck holds before it backs up.
+  out = run(s.shaper, keys(0, 1), 0, 0.5f);
+  CHECK(!out.reverse && out.brake == 1 && out.throttle == 0);
+  out = run(s.shaper, keys(0, 1), 0, 0.2f);
   CHECK(out.reverse && out.brake == 0);
-  CHECK_NEAR(out.throttle, 0.35, 0.01);
+  CHECK(out.throttle > 0.3f);
+
+  // A new press backs up at once.
+  Shaper again;
+  run(again.shaper, keys(0, 1), 0, 0.2f);
+  run(again.shaper, keys(0, 0), 0, 0.1f);
+  out = run(again.shaper, keys(0, 1), 0, 0.1f);
+  CHECK(out.reverse && out.brake == 0);
 
   out = run(s.shaper, keys(1, 0), -5, 0.5f);
   CHECK(out.reverse && out.brake == 1 && out.throttle == 0);
@@ -194,6 +204,14 @@ TEST(brake_key_backs_up_from_standstill) {
   out = run(s.shaper, keys(1, 0), 0, 0.1f);
   CHECK(!out.reverse && out.brake == 0);
   CHECK_NEAR(out.throttle, 0.35, 0.01);
+}
+
+TEST(only_keys_ask_for_a_measured_brake) {
+  Shaper s;
+  CHECK(s.shaper.step(keys(0, 1), 20, kTick).measured_brake);
+  dt_input pedal{};
+  pedal.brake = 1;
+  CHECK(!s.shaper.step(pedal, 20, kTick).measured_brake);
 }
 
 TEST(buttons_act_once_per_press) {

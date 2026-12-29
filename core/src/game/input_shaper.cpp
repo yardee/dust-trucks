@@ -9,6 +9,7 @@ namespace {
 
 constexpr float kSteerFastSpeed = 120 / 3.6f;
 constexpr float kStandingSpeed = 1.0f;
+constexpr float kHoldTime = 0.6f;  // s before a brake key held through the stop backs up
 
 float safe(float value, float low, float high) {
   return std::isfinite(value) ? std::clamp(value, low, high) : 0.0f;
@@ -59,7 +60,7 @@ DriveInput InputShaper::step(const dt_input& input, float speed, float dt) {
 
   if (out.reset) {
     throttle_ = brake_ = steer_ = 0;
-    backing_ = false;
+    backing_ = braking_ = false;
   }
   if (input.digital) {
     shape_keys(input, std::isfinite(speed) ? speed : 0.0f, dt);
@@ -72,6 +73,7 @@ DriveInput InputShaper::step(const dt_input& input, float speed, float dt) {
 
   out.throttle = throttle_;
   out.brake = brake_;
+  out.measured_brake = input.digital != 0;
   out.steer = steer_;
   out.handbrake = safe(input.handbrake, 0, 1);
   out.low_range = low_range_;
@@ -84,11 +86,19 @@ void InputShaper::shape_keys(const dt_input& input, float speed, float dt) {
   const float forward_key = safe(input.throttle, 0, 1);
   const float backward_key = safe(input.brake, 0, 1);
 
+  if (backward_key == 0) {
+    braking_ = false;
+  } else if (speed >= kStandingSpeed) {
+    braking_ = true;
+    stopped_ = 0;
+  }
+
   const bool was_backing = backing_;
   if (input.reverse) {
     backing_ = false;
   } else if (backward_key > 0 && forward_key == 0 && speed < kStandingSpeed) {
-    backing_ = true;
+    stopped_ += dt;
+    if (!braking_ || stopped_ >= kHoldTime) backing_ = true;
   } else if (forward_key > 0 && backward_key == 0 && speed > -kStandingSpeed) {
     backing_ = false;
   }

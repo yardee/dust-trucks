@@ -39,6 +39,7 @@ class Drivetrain {
   std::array<double, kLinks> impulse_{};
   float engine_;
   float load_ = 0;
+  float rolling_ = 0;  // rad/s of a wheel that does not slip
   int gear_ = 1;
   bool low_ = false;
   float shifting_ = 0;  // s left with the clutch open
