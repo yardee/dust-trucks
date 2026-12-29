@@ -6,10 +6,20 @@
 
 namespace dt {
 
+// How the truck moves, in m/s.
+struct Motion {
+  float forward = 0;      // negative when rolling backwards
+  float over_ground = 0;  // in any direction
+
+  Motion(float straight) : Motion(straight, straight < 0 ? -straight : straight) {}
+  Motion(float forward, float over_ground) : forward(forward), over_ground(over_ground) {}
+};
+
 // Turns on/off keys into gradual pedals and steering. Analog values pass through unchanged.
 //
 // low_range and diff_lock toggle on each press; reverse is selected while its button is held.
-// On the keyboard the brake key also backs up once the truck stands, and the throttle key then brakes.
+// On the keyboard the brake key also backs up once the truck stands, and the throttle key then brakes. A truck that
+// slides sideways or has spun round does not stand yet.
 //
 // Full throttle digs a stuck truck in, and a key has no half way. Whoever changes direction after trying in vain to
 // get away is rocking the truck free: that press comes in gently and grows as the truck gets going. Releasing the key
@@ -18,11 +28,10 @@ class InputShaper {
  public:
   explicit InputShaper(Tuning& tuning);
 
-  // `speed` is the forward speed in m/s, negative when rolling backwards.
-  DriveInput step(const dt_input& input, float speed, float dt);
+  DriveInput step(const dt_input& input, const Motion& motion, float dt);
 
  private:
-  void shape_keys(const dt_input& input, float speed, float dt);
+  void shape_keys(const dt_input& input, const Motion& motion, float dt);
 
   const float *tap_level_, *tap_time_, *full_time_, *release_time_, *drop_time_, *brake_time_;
   const float *rocking_level_, *rocking_end_speed_;

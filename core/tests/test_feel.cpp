@@ -67,6 +67,10 @@ class Drive {
   void step() {
     const double aim = std::atan2(lane - x(), 6 + 0.5 * std::abs(forward()));
     input.steer = static_cast<float>(std::clamp(2 * (aim + yaw()), -1.0, 1.0));
+    steer_by_hand();
+  }
+  // Leaves the steering as it is in `input`.
+  void steer_by_hand() {
     dt_set_input(sim(), &input);
     dt_step(sim(), 1);
     look();
@@ -369,6 +373,31 @@ TEST(jumps_over_the_crests_and_lands_on_its_wheels) {
   CHECK(lowest_upright > 0.9);
   CHECK(slowest > 90);
   CHECK(std::abs(d.x() + 60) < 2);
+}
+
+TEST(brake_key_held_in_a_slide_ends_at_a_stand) {
+  // Once the truck is sideways or has spun round, hardly any of its speed is forward speed.
+  for (const double turning : {0.5, 1.5, 10.0}) {
+    Drive d(60);
+    CHECK(d.until(30, [&] { return d.kmh() >= 130; }, [&] { d.pedals(1); }));
+    CHECK(d.frame().wheel[0].material == DT_MATERIAL_GRAVEL);
+    d.input = {};
+    d.input.digital = 1;
+    d.input.brake = 1;
+    const double start = d.time();
+    double sideways = 0, driven_at = 0;
+    while (d.time() - start < 7 && d.kmh() > 1) {
+      d.input.steer = d.time() - start < turning ? 1 : 0;
+      d.steer_by_hand();
+      sideways = std::max(sideways, d.kmh() - 3.6 * std::abs(d.forward()));
+      if (d.frame().gear < 0) driven_at = std::max(driven_at, d.kmh());
+    }
+    std::printf("  steering for %.1f s: %.0f km/h sideways, %.1f km/h after %.1f s, reverse gear at up to %.1f km/h\n", turning,
+                sideways, d.kmh(), d.time() - start, driven_at);
+    CHECK(sideways > 20);
+    CHECK(d.kmh() <= 1);
+    CHECK(driven_at == 0);
+  }
 }
 
 TEST(conformance_host_hash_equals_cpp_host_hash) {

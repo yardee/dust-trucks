@@ -55,7 +55,7 @@ InputShaper::InputShaper(Tuning& tuning)
       steer_lock_fast_(tuning.add("input.steer_lock_fast", "input", 0.5f, 0.1f, 1.0f)),
       steer_return_(tuning.add("input.steer_return", "input", 1.8f, 0.5f, 5.0f)) {}
 
-DriveInput InputShaper::step(const dt_input& input, float speed, float dt) {
+DriveInput InputShaper::step(const dt_input& input, const Motion& motion, float dt) {
   DriveInput out;
   out.reset = pressed(input.reset, reset_held_);
   out.next_camera = pressed(input.next_camera, camera_held_);
@@ -68,7 +68,7 @@ DriveInput InputShaper::step(const dt_input& input, float speed, float dt) {
     tried_ = 0;
   }
   if (input.digital) {
-    shape_keys(input, std::isfinite(speed) ? speed : 0.0f, dt);
+    shape_keys(input, std::isfinite(motion.forward) && std::isfinite(motion.over_ground) ? motion : Motion(0), dt);
   } else {
     throttle_ = safe(input.throttle, 0, 1);
     brake_ = safe(input.brake, 0, 1);
@@ -88,13 +88,17 @@ DriveInput InputShaper::step(const dt_input& input, float speed, float dt) {
   return out;
 }
 
-void InputShaper::shape_keys(const dt_input& input, float speed, float dt) {
+void InputShaper::shape_keys(const dt_input& input, const Motion& motion, float dt) {
+  const float speed = motion.forward;
   const float forward_key = safe(input.throttle, 0, 1);
   const float backward_key = safe(input.brake, 0, 1);
 
+  const bool moving = motion.over_ground >= kStandingSpeed;
+  // Rolling straight back, a new press of the brake key goes on that way.
+  const bool rolling_back = speed < -0.7f * motion.over_ground;
   if (backward_key == 0) {
     braking_ = false;
-  } else if (speed >= kStandingSpeed) {
+  } else if (speed >= kStandingSpeed || (moving && (braking_ || (!backing_ && !rolling_back)))) {
     braking_ = true;
     stopped_ = 0;
   }
@@ -102,13 +106,13 @@ void InputShaper::shape_keys(const dt_input& input, float speed, float dt) {
   const bool was_backing = backing_;
   if (input.reverse) {
     backing_ = false;
-  } else if (backward_key > 0 && forward_key == 0 && speed < kStandingSpeed) {
+  } else if (backward_key > 0 && forward_key == 0 && speed < kStandingSpeed && !(braking_ && moving)) {
     stopped_ += dt;
     if (!braking_ || stopped_ >= kHoldTime || tried_ > kTriedInVain) backing_ = true;
   } else if (forward_key > 0 && backward_key == 0 && speed > -kStandingSpeed) {
     backing_ = false;
   }
-  if (std::abs(speed) > kGetAwaySpeed) tried_ = 0;
+  if (motion.over_ground > kGetAwaySpeed) tried_ = 0;
   if (backing_ != was_backing) {
     throttle_ = brake_ = 0;
     rocking_ = tried_ > kTriedInVain;

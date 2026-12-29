@@ -158,7 +158,7 @@ void Simulation::press_reset() {
 
 void Simulation::tick(const dt_input& input) {
   cut_ = false;
-  DriveInput drive = shaper_.step(input, truck().forward_speed, kDt);
+  DriveInput drive = shaper_.step(input, {truck().forward_speed, static_cast<float>(length(truck().body.velocity))}, kDt);
   if (drive.reset) press_reset();
   // The gearbox refuses reverse while rolling forward, so the throttle slows the truck down first.
   if (drive.reverse && truck().forward_speed > 1) {
