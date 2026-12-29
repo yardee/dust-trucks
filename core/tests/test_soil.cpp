@@ -274,6 +274,34 @@ TEST(closure_same_when_tile_slept) {
   }
 }
 
+TEST(catch_up_moves_the_soil_as_waking_does) {
+  const Ground ground(kWetMud, 0.5f);
+  const float centre = 1.6f;
+  double depth[2];
+  for (const bool wake : {true, false}) {
+    Setup s(ground);
+    cut_rut(s.field, 6, centre, 0.35f, 0.2f);
+    s.tuning.set("soil.max_awake_tiles", 0);
+    for (int i = 0; i < 400; ++i) s.field.wake(1200 + (i % 20) * 32, 1200 + (i / 20) * 32).loose -= 0.2f;
+    s.run(20, {60, 0, 60});
+    const int cz = SoilField::cell_index(centre);
+    if (!CHECK(!s.field.is_awake(0, cz))) return;
+    const double mass = net_mass(s.field), before = rut_depth(s.field, 0, centre);
+    s.field.catch_up(20, 20, 1);
+    CHECK(rut_depth(s.field, 0, centre) == before);
+    if (wake) s.field.wake(0, cz);
+    else s.field.catch_up(0, centre, 0.3f);
+    depth[wake] = rut_depth(s.field, 0, centre);
+    std::printf("  asleep %.4f m, caught up %.4f m\n", before, depth[wake]);
+    CHECK(depth[wake] < before - 0.01);
+    CHECK_NEAR(net_mass(s.field), mass, 0.01);
+    // Nothing is left over that a later write could trigger.
+    const Cell copy = s.field.peek(0, cz);
+    CHECK(s.field.wake(0, cz).loose == copy.loose);
+  }
+  CHECK_NEAR(depth[0], depth[1], 0.002);
+}
+
 TEST(unchanged_tiles_are_not_stored) {
   const Patchwork ground;
   Setup s(ground);

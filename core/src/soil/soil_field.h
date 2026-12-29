@@ -69,6 +69,9 @@ class SoilField {
     }
     return peek_asleep(slot, cx, cz);
   }
+  // Applies the flow that tiles within `reach` metres missed while asleep. Do this before copying cells
+  // that will be written back: waking them afterwards would move the soil under the copy.
+  void catch_up(float x, float z, float reach);
   // Interpolated surface without water.
   float height(float x, float z) const;
 

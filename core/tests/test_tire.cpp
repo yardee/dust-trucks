@@ -418,6 +418,40 @@ TEST(soil_mass_is_conserved) {
   }
 }
 
+TEST(soil_mass_is_conserved_when_the_wheel_wakes_a_tile) {
+  for (const double asleep : {5.0, 60.0}) {
+    for (const double kmh : {0.0, 60.0}) {
+      Rig rig(Ground(kWetMud, 0.5f));
+      double taken = 0;
+      for (int z = -300; z < 60; ++z) {
+        for (int x = -3; x <= 3; ++x) taken += rig.soil.remove(x, z, 0.25 * 1700 * 0.0025);
+      }
+      for (int i = 0; i < 60; ++i) rig.soil.relax(1.0 / 60, {});
+      // Work far away uses up the limit and sends the rut to sleep before it has closed.
+      const Vec3 away{170, 0, 170};
+      rig.tuning.set("soil.max_awake_tiles", 32);
+      for (int i = 0; i < static_cast<int>(asleep * 60); ++i) {
+        for (int k = 0; k < 60 && i % 20 == 0; ++k) rig.soil.wake(3000 + k % 30 * 32, 3000 + k / 30 * 32);
+        rig.soil.relax(1.0 / 60, away);
+      }
+      CHECK(!rig.soil.is_awake(0, 0));
+      CHECK_NEAR(rig.net_mass() + taken, 0, 0.05);
+
+      rig.center.y = rig.params.radius + rig.soil.height(0, 0) - 0.03;
+      rig.go(kmh);
+      double previous = rig.net_mass() + taken, largest = 0;
+      rig.run(0.3, [&] {
+        const double balance = rig.net_mass() + taken + rig.thrown + tread_mass(rig.params, rig.state);
+        largest = std::max(largest, std::abs(balance - previous));
+        previous = balance;
+      });
+      std::printf("  %.0f s asleep, %.0f km/h: error %.4f kg, largest in one step %.4f kg\n", asleep, kmh, previous, largest);
+      CHECK_NEAR(previous, 0, 0.05);
+      CHECK(largest < 0.01);
+    }
+  }
+}
+
 TEST(spinning_wheel_throws_soil_backwards) {
   Rig rig(Ground(kWetMud, 0.5f));
   rig.drive = Rig::Drive::kSpin;

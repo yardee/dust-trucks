@@ -58,7 +58,7 @@ class Footprint {
   Surroundings around;
 
   // False when the tyre is clear of the ground.
-  bool gather(const SoilField& soil, const WheelFrame& frame);
+  bool gather(SoilField& soil, const WheelFrame& frame);
   // Call after changing cells and before reading surface().
   void refresh();
 

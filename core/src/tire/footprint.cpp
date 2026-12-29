@@ -25,7 +25,10 @@ WheelFrame::WheelFrame(float r, float width, const WheelMotion& motion)
   upright = t * t * (3 - 2 * t);
 }
 
-bool Footprint::gather(const SoilField& soil, const WheelFrame& frame) {
+bool Footprint::gather(SoilField& soil, const WheelFrame& frame) {
+  soil.catch_up(static_cast<float>(frame.center.x), static_cast<float>(frame.center.z),
+                std::max(kLaneAhead, frame.radius + frame.half_width) + 0.1f);
+
   fx_ = static_cast<float>(frame.forward.x);
   fz_ = static_cast<float>(frame.forward.z);
   sx_ = static_cast<float>(frame.side.x);

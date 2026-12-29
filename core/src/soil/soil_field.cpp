@@ -396,6 +396,19 @@ SoilField::Live& SoilField::rouse_now(int tx, int tz) {
   return *tile(slot).live;
 }
 
+void SoilField::catch_up(float x, float z, float reach) {
+  const int tx1 = cell_index(x + reach) >> kTileBits, tz1 = cell_index(z + reach) >> kTileBits;
+  for (int tz = cell_index(z - reach) >> kTileBits; tz <= tz1; ++tz) {
+    for (int tx = cell_index(x - reach) >> kTileBits; tx <= tx1; ++tx) {
+      const int slot = find(tx, tz);
+      if (slot < 0) continue;
+      const Tile& t = tile(slot);
+      const double owed = t.live ? t.live->owed : (t.unsettled ? time_ - t.slept_at : 0);
+      if (owed > kOverdue) rouse_now(tx, tz);
+    }
+  }
+}
+
 // Advances the given tiles by their step. Soil crosses a border only when both tiles take part.
 void SoilField::flow(const std::vector<int>& slots) {
   for (const int slot : slots) tile(slot).live->active = true;
