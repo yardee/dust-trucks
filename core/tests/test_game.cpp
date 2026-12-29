@@ -28,7 +28,7 @@ dt_input keys(float throttle, float brake = 0, float steer = 0) {
   return in;
 }
 
-DriveInput run(InputShaper& shaper, const dt_input& in, float speed, float seconds, float dt = kTick) {
+DriveInput run(InputShaper& shaper, const dt_input& in, const Motion& speed, float seconds, float dt = kTick) {
   DriveInput out;
   for (int i = 0, n = static_cast<int>(std::lround(seconds / dt)); i < n; ++i) out = shaper.step(in, speed, dt);
   return out;
@@ -206,6 +206,26 @@ TEST(brake_key_backs_up_from_standstill) {
   CHECK_NEAR(out.throttle, 0.35, 0.01);
 }
 
+TEST(brake_key_brakes_while_the_truck_moves_in_any_direction) {
+  Shaper s;
+  run(s.shaper, keys(0, 1), 30, 1);
+  for (const Motion& motion : {Motion(0, 15), Motion(-10, 12), Motion(-8, 8)}) {
+    const DriveInput out = run(s.shaper, keys(0, 1), motion, 2);
+    CHECK(!out.reverse && out.brake == 1 && out.throttle == 0);
+  }
+  CHECK(!run(s.shaper, keys(0, 1), 0, 0.5f).reverse);
+  CHECK(run(s.shaper, keys(0, 1), 0, 0.2f).reverse);
+
+  // Pressed in the middle of a slide.
+  Shaper slide;
+  CHECK(!run(slide.shaper, keys(0, 1), {0.5f, 15}, 2).reverse);
+  // Rolling back already.
+  Shaper back;
+  CHECK(run(back.shaper, keys(0, 1), -5, 0.1f).reverse);
+  // Swinging round while backing up.
+  CHECK(run(back.shaper, keys(0, 1), {0, 8}, 1).reverse);
+}
+
 TEST(rocking_presses_come_in_gently) {
   Shaper s;
   CHECK_NEAR(run(s.shaper, keys(1), 0, 2).throttle, 1, 0.01);
@@ -227,6 +247,22 @@ TEST(rocking_presses_come_in_gently) {
   run(again.shaper, keys(0, 1), 0, 1);
   run(again.shaper, keys(0), 0, 0.2f);
   CHECK_NEAR(run(again.shaper, keys(0, 1), 0, 0.7f).throttle, 1, 0.01);
+}
+
+TEST(backing_out_of_deep_ground_starts_with_a_tap) {
+  constexpr float kMud = 0.25f, kSand = 0.16f;
+  Shaper mud, sand, forward;
+  CHECK_NEAR(run(mud.shaper, keys(0, 1), {0, 0, kMud}, 2).throttle, 0.35, 0.01);
+  CHECK_IN_RANGE(run(mud.shaper, keys(0, 1), {-5, 5, kMud}, 1).throttle, 0.5, 0.7);
+  CHECK_NEAR(run(sand.shaper, keys(0, 1), {0, 0, kSand}, 2).throttle, 1, 0.01);
+  CHECK_NEAR(run(forward.shaper, keys(1), {0, 0, kMud}, 2).throttle, 1, 0.01);
+
+  // Also after braking to a stop with the same key, and when it is pressed once more.
+  Shaper braked;
+  run(braked.shaper, keys(0, 1), {8, 8, kMud}, 1);
+  CHECK_NEAR(run(braked.shaper, keys(0, 1), {0, 0, kMud}, 2).throttle, 0.35, 0.01);
+  run(braked.shaper, keys(0), {0, 0, kMud}, 0.5f);
+  CHECK_NEAR(run(braked.shaper, keys(0, 1), {0, 0, kMud}, 2).throttle, 0.35, 0.01);
 }
 
 TEST(rocking_does_not_wait_at_the_turn) {

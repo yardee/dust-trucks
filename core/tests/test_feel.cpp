@@ -67,6 +67,10 @@ class Drive {
   void step() {
     const double aim = std::atan2(lane - x(), 6 + 0.5 * std::abs(forward()));
     input.steer = static_cast<float>(std::clamp(2 * (aim + yaw()), -1.0, 1.0));
+    steer_by_hand();
+  }
+  // Leaves the steering as it is in `input`.
+  void steer_by_hand() {
     dt_set_input(sim(), &input);
     dt_step(sim(), 1);
     look();
@@ -283,6 +287,38 @@ TEST(rocking_with_whole_key_presses_frees_a_truck_that_spun_its_wheels) {
   CHECK(rock(0, true, 0));
 }
 
+TEST(first_press_after_stopping_in_the_mud_gets_the_truck_out) {
+  // No wheelspin before: the player rolls or brakes to a stop, lets go and holds the key to back out.
+  for (const double lane : {0.0, -6.0, 9.0}) {
+    for (const bool braking : {false, true}) {
+      Drive d(lane);
+      d.approach_mud(30);
+      d.until(9, [&] { return d.z() < 78; }, [&] { d.hold_speed(30); });
+      d.input.digital = 1;
+      CHECK(d.until(8, [&] { return d.kmh() < 0.5; }, [&] { d.pedals(0, braking); }));
+      d.run(0.3, [&] { d.pedals(0); });
+      const double from = d.z(), sunk = d.sinkage(), start = d.time();
+      const bool out = d.until(25, [&] { return d.z() > kMudFront + kHalfTruck; }, [&] { d.pedals(0, 1); });
+      std::printf("  %s to a stop at x = %.0f: %.0f cm deep, %.1f m in %.1f s\n", braking ? "braked" : "rolled", lane,
+                  100 * sunk, d.z() - from, d.time() - start);
+      CHECK(out);
+    }
+  }
+}
+
+TEST(held_key_digs_in_when_the_truck_crawls_into_the_mud) {
+  for (const double lane : {0.0, -6.0, 9.0}) {
+    Drive d(lane);
+    d.approach_mud(10);
+    d.input.digital = 1;
+    const bool through = d.until(20, [&] { return d.through_mud(); }, [&] { d.pedals(1); });
+    std::printf("  W held at x = %.0f: %.1f m into the mud, %.0f cm deep\n", lane, kMudFront - d.z(), 100 * d.sinkage());
+    CHECK(!through);
+    CHECK(d.kmh() < 1);
+    CHECK(d.sinkage() > 0.3);
+  }
+}
+
 TEST(second_pass_feels_first_rut) {
   // Rolls through the mud without drive, twice from the same place with the same speed. The second time also beside
   // the old ruts, to tell their effect from that of the way there.
@@ -370,6 +406,60 @@ TEST(jumps_over_the_crests_and_lands_on_its_wheels) {
   CHECK(lowest_upright > 0.9);
   CHECK(slowest > 90);
   CHECK(std::abs(d.x() + 60) < 2);
+}
+
+TEST(braking_to_a_stop_does_not_throw_the_truck_back) {
+  struct Place {
+    const char* name;
+    double lane, z, most, most_on_two_wheels;
+  };
+  // The softer the ground and the fewer the wheels, the farther it gives way before it holds.
+  for (const Place& place : {Place{"gravel", 60, 120, 0.05, 0.05}, Place{"sand", 0, -14, 0.07, 0.09},
+                             Place{"wet mud", 0, 85, 0.13, 0.17}}) {
+    for (const bool handbrake : {false, true}) {
+      Drive d(place.lane);
+      d.until(30, [&] { return d.z() < place.z; }, [&] { d.hold_speed(40); });
+      d.input = {};
+      d.input.digital = 1;
+      d.input.brake = handbrake ? 0 : 1;
+      d.input.handbrake = handbrake ? 1 : 0;
+      if (!CHECK(d.until(8, [&] { return d.forward() <= 0; }, [] {}))) continue;
+      const double stop = d.z();
+      double back = 0, fastest = 0;
+      d.run(0.5, [&] {
+        back = std::max(back, d.z() - stop);
+        fastest = std::max(fastest, -d.forward());
+      });
+      std::printf("  %s, %s: rolls back %.1f cm at up to %.2f m/s\n", place.name, handbrake ? "handbrake" : "brake key",
+                  100 * back, fastest);
+      CHECK(back < (handbrake ? place.most_on_two_wheels : place.most));
+    }
+  }
+}
+
+TEST(brake_key_held_in_a_slide_ends_at_a_stand) {
+  // Once the truck is sideways or has spun round, hardly any of its speed is forward speed.
+  for (const double turning : {0.5, 1.5, 10.0}) {
+    Drive d(60);
+    CHECK(d.until(30, [&] { return d.kmh() >= 130; }, [&] { d.pedals(1); }));
+    CHECK(d.frame().wheel[0].material == DT_MATERIAL_GRAVEL);
+    d.input = {};
+    d.input.digital = 1;
+    d.input.brake = 1;
+    const double start = d.time();
+    double sideways = 0, driven_at = 0;
+    while (d.time() - start < 7 && d.kmh() > 1) {
+      d.input.steer = d.time() - start < turning ? 1 : 0;
+      d.steer_by_hand();
+      sideways = std::max(sideways, d.kmh() - 3.6 * std::abs(d.forward()));
+      if (d.frame().gear < 0) driven_at = std::max(driven_at, d.kmh());
+    }
+    std::printf("  steering for %.1f s: %.0f km/h sideways, %.1f km/h after %.1f s, reverse gear at up to %.1f km/h\n", turning,
+                sideways, d.kmh(), d.time() - start, driven_at);
+    CHECK(sideways > 20);
+    CHECK(d.kmh() <= 1);
+    CHECK(driven_at == 0);
+  }
 }
 
 TEST(conformance_host_hash_equals_cpp_host_hash) {

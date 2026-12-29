@@ -79,7 +79,17 @@ struct Hold {
 // displacement out of the contact; other parts have a tread speed of 0.
 inline Hold hold_against(Vec3& shear, const Vec3& slide, float shear_k, float tread_speed, float contact_length,
                          float dt, float damping = kShearDamping) {
-  shear = (shear + slide * static_cast<double>(dt)) / (1 + dt * std::abs(tread_speed) / contact_length);
+  Vec3 moved = slide * static_cast<double>(dt);
+  const double before = length(shear), back = -dot(shear, moved) / (before + 1e-12);
+  if (back > 0) {
+    // Little of the way slid springs back: the grip falls as steeply as it rose at first, however far that was.
+    const double held = 1 - std::exp(-before / shear_k);
+    const double released = std::min(back / shear_k, held);
+    const Vec3 direction = shear / (before + 1e-12);
+    shear = direction * (-shear_k * std::log(1 - held + released));
+    moved += direction * (released * shear_k);
+  }
+  shear = (shear + moved) / (1 + dt * std::abs(tread_speed) / contact_length);
   const double longest = 4 * shear_k;
   if (length(shear) > longest) shear *= longest / length(shear);
   const Vec3 loaded = shear + slide * static_cast<double>(damping);
