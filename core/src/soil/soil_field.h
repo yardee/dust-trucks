@@ -52,7 +52,8 @@ class SoilField {
   SoilField(const Materials& materials, const TerrainSource& source, Tuning& tuning);
   ~SoilField();
 
-  // The cell may be changed until the next relax. First applies any flow the tile missed while asleep.
+  // The cell may be changed until the next relax. First applies flow the tile missed while asleep, as much as fits
+  // into one call; the following updates do the rest.
   Cell& wake(int cx, int cz) {
     const int slot = find(cx >> kTileBits, cz >> kTileBits);
     Live* live = slot >= 0 ? tiles_[static_cast<size_t>(slot)].live.get() : nullptr;
@@ -69,8 +70,8 @@ class SoilField {
     }
     return peek_asleep(slot, cx, cz);
   }
-  // Applies the flow that tiles within `reach` metres missed while asleep. Do this before copying cells
-  // that will be written back: waking them afterwards would move the soil under the copy.
+  // The same for all tiles within `reach` metres. Do this before copying cells that will be written back:
+  // waking them afterwards would move the soil under the copy.
   void catch_up(float x, float z, float reach);
   // Interpolated surface without water.
   float height(float x, float z) const;
@@ -122,6 +123,7 @@ class SoilField {
     Cell cells[kPadded * kPadded];
     float hold[kPadded * kPadded];
     float owed = 0;  // s, time that has passed but was not simulated yet
+    float late = 0;  // s, the same, but left to the next updates
     float step = 0;
     float quiet = 0;
     float unreported = 0;  // m

@@ -22,6 +22,7 @@ constexpr int kMaxRevivalsPerUpdate = 8;
 constexpr double kReviveRadius = 60;
 constexpr int kCoarsestLevel = 3;
 constexpr float kLongestCatchUp = 1800;
+constexpr int kMostStepsPerCall = 16;
 
 double mass_of(const Cell& c) { return static_cast<double>(c.loose) * c.density * kCellArea; }
 
@@ -375,11 +376,16 @@ SoilField::Live& SoilField::rouse_now(int tx, int tz) {
       group.push_back(rouse(tx + n.dx, tz + n.dz));
     }
     std::vector<int> running;
-    while (true) {
+    for (int i = 0;; ++i) {
       running.clear();
       for (const int member : group) {
         Live& live = *tile(member).live;
         if (live.owed <= 0) continue;
+        if (i == kMostStepsPerCall) {
+          live.late += live.owed;
+          live.owed = 0;
+          continue;
+        }
         live.step = std::min(live.owed, table_.max_step);
         live.owed -= live.step;
         running.push_back(member);
@@ -481,7 +487,7 @@ void SoilField::put_to_sleep(const std::vector<int>& slots, bool settled) {
     for (Cell& c : t.live->cells) c.vx = c.vz = 0;
     update_borders_around(slot);
     t.unsettled = !settled || t.live->blocked;
-    t.slept_at = settled ? time_ : time_ - t.live->owed;
+    t.slept_at = settled ? time_ : time_ - t.live->owed - t.live->late;
     if (t.unsettled && !t.listed) {
       t.listed = true;
       unsettled_.push_back(slot);
@@ -578,6 +584,9 @@ void SoilField::relax(double dt, Vec3 focus) {
     if (!due) continue;
     live.step = std::min(live.owed, std::max(static_cast<float>(dt), table_.max_step));
     live.owed -= live.step;
+    const float caught_up = std::clamp(table_.max_step - live.step, 0.0f, live.late);
+    live.step += caught_up;
+    live.late -= caught_up;
     running.push_back(slot);
   }
   flow(running);
