@@ -12,6 +12,7 @@ const BLUR_FULL := 0.55
 const LUGS := 22
 const FOLLOWED := 0.25      # of the distance of two lugs, the most the eye follows from picture to picture
 const SPOKES := 8
+const MOST_RUBBLE := 2000
 
 var host: DtHost
 var body: Node3D
@@ -19,6 +20,7 @@ var wheels: Array[Node3D] = []
 var links: Array[Array] = []  # per wheel: node, end on the body, end on the hub (both in the axes of the body)
 var dirt := Dirt.new()
 var spray := Spray.new()
+var rubble: DtRubble
 var turned := PackedFloat32Array([0, 0, 0, 0])  # rad per wheel in one exposure
 
 var _angles := PackedFloat32Array([0, 0, 0, 0])
@@ -80,8 +82,28 @@ func build(source: DtHost, vehicle: Dictionary) -> void:
 		spray.light(sun)
 	for clods: DtClods in get_parent().find_children("*", "DtClods", true, false):
 		clods.set_dirt(dirt.dirt)
+		_add_rubble(clods.multimesh.mesh.surface_get_material(0).duplicate())
 	host.frame_updated.connect(_update)
 	_update()
+
+
+func _add_rubble(material: ShaderMaterial) -> void:
+	material.set_shader_parameter("flying", false)
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 10
+	ball.rings = 5
+	ball.material = material
+	rubble = DtRubble.new()
+	rubble.multimesh = MultiMesh.new()
+	rubble.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	rubble.multimesh.use_colors = true
+	rubble.multimesh.use_custom_data = true
+	rubble.multimesh.mesh = ball
+	rubble.multimesh.instance_count = MOST_RUBBLE
+	rubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(rubble)
 
 
 func _update() -> void:
@@ -96,6 +118,8 @@ func _update() -> void:
 	_blur_wheels()
 	dirt.update(turned)
 	spray.update()
+	if rubble:
+		rubble.update(host)
 
 
 # A picture shows a moment. The eye expects what turns by many degrees meanwhile to be smeared, and without that the
