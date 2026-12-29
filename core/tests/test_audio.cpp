@@ -338,15 +338,15 @@ TEST(mud_does_not_drown_the_engine) {
   CHECK(level(&AudioMix::mud) < level(&AudioMix::engine) + 2);
 }
 
-// Short decaying tones at random moments are heard as drops of water, not as stones.
-TEST(gravel_is_dry_and_grainy) {
+// Short decaying tones at random moments are heard as drops of water, too many small stones as plain noise.
+TEST(gravel_sounds_like_stones) {
   for (const float speed : {5.0f, 15.0f, 30.0f}) {
     AudioMix mix{1, 0, 0, 0, 0, 0, 0};
     mix.gravel = 1;
     Synth synth;
     synth.set_mix(mix);
     std::vector<float> out;
-    render(synth, driving(3000, 0.5f, speed, kGravel), 2, out);
+    render(synth, driving(3000, 0.5f, speed, kGravel), 3, out);
     const std::vector<float> x = mono(out);
 
     constexpr size_t kWindow = 256;
@@ -354,7 +354,7 @@ TEST(gravel_is_dry_and_grainy) {
     for (size_t i = 24000; i + kWindow <= x.size(); i += kWindow) {
       double log_sum = 0, sum = 0;
       int count = 0;
-      for (double hz = 750; hz < 8000; hz += 375) {
+      for (double hz = 375; hz < 3100; hz += 375) {
         const double a = amplitude(x, i, kWindow, hz, 48000), power = a * a + 1e-16;
         log_sum += std::log(power);
         sum += power;
@@ -367,8 +367,12 @@ TEST(gravel_is_dry_and_grainy) {
       square += double{v} * v;
       fourth += double{v} * v * v * v;
     }
-    CHECK(flatness / weight > 0.25);
-    CHECK(fourth * static_cast<double>(x.size()) / (square * square) > 5);  // 3 is an even hiss
+    const double even = flatness / weight, spiky = fourth * static_cast<double>(x.size()) / (square * square);
+    const double hiss = band_db(x, 2000, 14000) - band_db(x, 60, 2000);
+    std::printf("  %2.0f m/s: flatness %.3f, kurtosis %.1f, hiss %.1f dB\n", double{speed}, even, spiky, hiss);
+    CHECK(even > 0.15);
+    CHECK(spiky > 10);  // 3 is an even hiss
+    CHECK(hiss < -8);
   }
 }
 

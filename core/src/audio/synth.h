@@ -60,7 +60,8 @@ class Synth {
     dsp::Smooth roll, churn, crunch, lug_hz, lug_depth;
     float hz = 0, churn_hz = 0, lug_phase = 0, lug_strength = 0;
     dsp::Filter roll_filter, roll_dark, churn_filter, wet_filter, churn_dark;
-    dsp::Filter small_stones, large_stones;
+    dsp::Filter small_stones, large_stones, stones_dark;
+    float patch = 1, patch_goal = 1;
     float stones_per_sample = 0;
     float seen_release = 0;
   };

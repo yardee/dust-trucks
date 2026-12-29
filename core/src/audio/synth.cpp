@@ -20,7 +20,7 @@ constexpr RollSound kRoll[] = {
     {520, 14, 0.18f, 0.10f},   // sand
     {330, 5, 0.26f, 0.35f},    // wet mud
     {240, 7, 0.26f, 0.50f},    // firm mud
-    {480, 13, 0.27f, 0.25f},   // gravel
+    {260, 5, 0.34f, 0.45f},    // gravel
 };
 constexpr int kWetMud = 1, kFirmMud = 2, kGravel = 3;
 
@@ -208,10 +208,15 @@ void Synth::control_wheel(int index, const AudioState& state) {
   }
 
   const float stones = wheel.share[kGravel] * std::min(press, 1.0f);
-  wheel.crunch.aim(0.4f * stones * std::min(0.35f + slip / 12 + speed / 45, 1.4f) * mix_.gravel, soon);
-  wheel.stones_per_sample = std::min(40 * speed + 90 * slip, 1500.0f) / rate_;
-  wheel.small_stones.tune(2700, 0.7f, rate_);
-  wheel.large_stones.tune(850, 0.7f, rate_);
+  // Loose and packed patches follow each other.
+  if (chance(4 + 0.35f * speed)) wheel.patch_goal = 0.25f + 1.9f * rng_.unit() * rng_.unit();
+  wheel.patch += (wheel.patch_goal - wheel.patch) * share_after(0.035f);
+  wheel.crunch.aim(0.75f * wheel.patch * stones * std::min(0.45f + slip / 14 + speed / 60, 1.2f) * mix_.gravel, soon);
+  // More stones than this melt into plain noise.
+  wheel.stones_per_sample = std::min(5 * speed + 12.5f * slip, 110.0f) / rate_;
+  wheel.small_stones.tune(900, 0.8f, rate_);
+  wheel.large_stones.tune(320, 0.9f, rate_);
+  wheel.stones_dark.tune(1500, 0.7f, rate_);
   // Thrown stones hit the wheel arch.
   if (chance(stones * std::min(1.2f * std::max(slip - 1, 0.0f) + 0.25f * speed, 22.0f))) {
     start({rng_.range(300, 850), 0, 0.12f, 1, 0.9f, 0.0005f, rng_.range(0.004f, 0.011f), 0},
@@ -315,9 +320,10 @@ void Synth::add_wheel(int index, float* left, float* right) {
     // Always the same number of draws, so other wheels sound alike with and without stones.
     const float hit = rng_.unit(), size = rng_.unit(), side = rng_.unit() < 0.5f ? -1.0f : 1.0f;
     float small = 0, large = 0;
-    if (hit < wheel.stones_per_sample) (size > 0.8f ? large : small) = side * (0.15f + 4 * size * size * size);
+    if (hit < wheel.stones_per_sample) (size > 0.8f ? large : small) = side * (0.1f + 5 * size * size * size * size);
     const float stones =
-        wheel.crunch.next() * (wheel.small_stones.band(small) + 1.6f * wheel.large_stones.band(large));
+        wheel.crunch.next() *
+        wheel.stones_dark.low(wheel.small_stones.band(small) + 2.2f * wheel.large_stones.band(large));
     left[i] += to_left * (roll + churn + stones);
     right[i] += to_right * (roll + churn + stones);
   }
