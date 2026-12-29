@@ -4,13 +4,41 @@
   "width_m": 2.3,
   "wheelbase_m": 2.95,
   "center_of_mass_height_m": 0.65,
+  "front_weight_share": 0.48,
   "clearance_m": 0.40,
-  "suspension": { "travel_m": 0.35 },
-  "wheel": { "diameter_m": 0.92, "width_m": 0.32, "mass_kg": 65, "pressure_bar": 1.5 },
+  "inertia_kg_m2": { "pitch": 2300, "yaw": 3000, "roll": 700 },
+  "steer_angle_deg": 32,
+  "drag_area_m2": 1.6,
+  "wheel": {
+    "diameter_m": 0.92, "width_m": 0.32, "mass_kg": 65, "pressure_bar": 1.5, "spin_inertia_kg_m2": 6,
+    "lug_grip": 1.7, "packed_loss": 0.2
+  },
+  "suspension": {
+    "travel_m": 0.35,
+    "spring_kn_m": 27,
+    "progression": 1.0,
+    "bump_damping_kn_s_m": 2.0,
+    "rebound_damping_kn_s_m": 4.4,
+    "bump_zone_m": 0.18,
+    "bump_zone_damping": 5,
+    "bump_stop_m": 0.06,
+    "bump_stop_kn": 60,
+    "front_anti_roll_kn_m": 5,
+    "rear_anti_roll_kn_m": 3
+  },
   "drivetrain": {
     "power_kw": 290,
     "top_speed_kmh": 170,
-    "lockable_differentials": true,
-    "low_range": true
-  }
+    "efficiency": 0.88,
+    "engine_inertia_kg_m2": 0.25,
+    "torque_curve": [[800, 300], [1500, 430], [2500, 560], [3500, 610], [4500, 590], [5250, 527], [5750, 481], [6500, 400], [7000, 330]],
+    "limit_rpm": 6500,
+    "gears": [3.4, 2.4, 1.8, 1.42, 1.17, 1.0],
+    "reverse": 3.2,
+    "shift_time_s": 0.1,
+    "low_range": 2.2,
+    "front_torque_share": 0.4,
+    "lockable_differentials": true
+  },
+  "brakes": { "torque_nm": 9500, "front_share": 0.6, "handbrake_nm": 5000 }
 }

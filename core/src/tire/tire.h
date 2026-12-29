@@ -65,7 +65,7 @@ struct TireParams {
   std::vector<const float*> tuned_;
 };
 
-constexpr float kShearDamping = 0.01f;  // s
+constexpr float kShearDamping = 0.01f;  // s, of a tread
 
 // Friction that follows the distance slid, so it needs no slip ratio and holds at a standstill.
 struct Hold {
@@ -76,11 +76,11 @@ struct Hold {
 // `shear` is kept between the steps and must be cleared when the contact is lost. A turning tread carries its
 // displacement out of the contact; other parts have a tread speed of 0.
 inline Hold hold_against(Vec3& shear, const Vec3& slide, float shear_k, float tread_speed, float contact_length,
-                         float dt) {
+                         float dt, float damping = kShearDamping) {
   shear = (shear + slide * static_cast<double>(dt)) / (1 + dt * std::abs(tread_speed) / contact_length);
   const double longest = 4 * shear_k;
   if (length(shear) > longest) shear *= longest / length(shear);
-  const Vec3 loaded = shear + slide * static_cast<double>(kShearDamping);
+  const Vec3 loaded = shear + slide * static_cast<double>(damping);
   const float distance = static_cast<float>(length(loaded));
   const float left = std::exp(-distance / shear_k);
   return {loaded * (-1.0 / (distance + 1e-9)), 1 - left, left / shear_k};
