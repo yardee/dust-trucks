@@ -3,6 +3,8 @@ render_mode skip_vertex_transform;
 
 #include "soil.gdshaderinc"
 
+uniform bool flying = true;  // or lying on the ground
+
 varying flat vec4 lump;
 varying vec3 at;   // m, in the axes of the lump
 varying vec3 up;   // in the same axes
@@ -69,7 +71,8 @@ void vertex() {
 	vec3 bent = turn * NORMAL / radius;
 	float along_way = dot(bent, way);
 	bent = way * along_way / longer + (bent - way * along_way) / thinner;
-	place *= smoothstep(GONE, WHOLE, distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD));
+	float away = distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD);
+	place *= flying ? smoothstep(GONE, WHOLE, away) : smoothstep(24.0, 16.0, away);
 	VERTEX = (VIEW_MATRIX * vec4(place + MODEL_MATRIX[3].xyz, 1.0)).xyz;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * bent);
 }
@@ -95,7 +98,7 @@ void fragment() {
 	ROUGHNESS = max(ROUGHNESS, 0.36);
 	AO = mix(0.45, 1.0, shape.x);
 	// The sky lights it from every side and the bright ground from below.
-	EMISSION = ALBEDO * SKY * AO;
+	EMISSION = flying ? ALBEDO * SKY * AO : vec3(0.0);
 	vec3 turned = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * slope / length(MODEL_MATRIX[0].xyz);
 	NORMAL = soil_bend(normalize(NORMAL), turned);
 }

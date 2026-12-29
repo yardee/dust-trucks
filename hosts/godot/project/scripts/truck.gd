@@ -10,7 +10,9 @@ const EXPOSURE := 1.0 / 60  # s
 const BLUR_FROM := 0.25     # rad turned in one exposure
 const BLUR_FULL := 0.55
 const LUGS := 22
+const FOLLOWED := 0.25      # of the distance of two lugs, the most the eye follows from picture to picture
 const SPOKES := 8
+const MOST_RUBBLE := 2000
 
 var host: DtHost
 var body: Node3D
@@ -18,9 +20,12 @@ var wheels: Array[Node3D] = []
 var links: Array[Array] = []  # per wheel: node, end on the body, end on the hub (both in the axes of the body)
 var dirt := Dirt.new()
 var spray := Spray.new()
+var rubble: DtRubble
 var turned := PackedFloat32Array([0, 0, 0, 0])  # rad per wheel in one exposure
 
 var _angles := PackedFloat32Array([0, 0, 0, 0])
+var _turns := PackedFloat32Array([0, 0, 0, 0])   # rad, of the wheels as they are drawn
+var _ahead := PackedFloat32Array([0, 0, 0, 0])   # rad, see _follow_lugs
 var _shown := -1.0
 var _sharp: Array[Array] = []    # per wheel: the parts that blur
 var _smeared: Array[Array] = []  # per wheel: what is drawn in their place
@@ -77,8 +82,28 @@ func build(source: DtHost, vehicle: Dictionary) -> void:
 		spray.light(sun)
 	for clods: DtClods in get_parent().find_children("*", "DtClods", true, false):
 		clods.set_dirt(dirt.dirt)
+		_add_rubble(clods.multimesh.mesh.surface_get_material(0).duplicate())
 	host.frame_updated.connect(_update)
 	_update()
+
+
+func _add_rubble(material: ShaderMaterial) -> void:
+	material.set_shader_parameter("flying", false)
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 10
+	ball.rings = 5
+	ball.material = material
+	rubble = DtRubble.new()
+	rubble.multimesh = MultiMesh.new()
+	rubble.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	rubble.multimesh.use_colors = true
+	rubble.multimesh.use_custom_data = true
+	rubble.multimesh.mesh = ball
+	rubble.multimesh.instance_count = MOST_RUBBLE
+	rubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(rubble)
 
 
 func _update() -> void:
@@ -93,6 +118,8 @@ func _update() -> void:
 	_blur_wheels()
 	dirt.update(turned)
 	spray.update()
+	if rubble:
+		rubble.update(host)
 
 
 # A picture shows a moment. The eye expects what turns by many degrees meanwhile to be smeared, and without that the
@@ -106,6 +133,7 @@ func _blur_wheels() -> void:
 		if passed > 0:
 			turned[i] = absf(angle_difference(_angles[i], angle)) / passed * EXPOSURE if passed < 0.05 else 0.0
 			_angles[i] = angle
+			_follow_lugs(i)
 		for part: MeshInstance3D in _sharp[i]:
 			part.visible = turned[i] < BLUR_FULL
 		for part: MeshInstance3D in _smeared[i]:
@@ -113,7 +141,19 @@ func _blur_wheels() -> void:
 			var material := part.material_override as ShaderMaterial
 			material.set_shader_parameter("turned", turned[i])
 			material.set_shader_parameter("shown", smoothstep(BLUR_FROM, BLUR_FULL, turned[i]))
+			material.set_shader_parameter("ahead", _ahead[i])
 			material.set_shader_parameter("dirt", dirt.dirt.get_wheel_dirt(i))
+
+
+# Lugs that move by more than half their distance from picture to picture seem to run backwards or to jump. What is left
+# of them on a smeared wheel turns the right way, only slower.
+func _follow_lugs(i: int) -> void:
+	var up := (body.transform.basis.inverse() * wheels[i].transform.basis).y
+	var turn := atan2(up.z, up.y)
+	var moved := angle_difference(_turns[i], turn)
+	_turns[i] = turn
+	var most := FOLLOWED * TAU / LUGS
+	_ahead[i] = fposmod(_ahead[i] + moved - clampf(moved, -most, most), TAU / LUGS)
 
 
 # Links are unit long along Y.

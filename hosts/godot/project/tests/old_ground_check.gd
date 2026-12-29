@@ -24,8 +24,8 @@ func _ready() -> void:
 	while host.get_tick() < ticks:
 		host.step(mini(TICKS_PER_FRAME, ticks - host.get_tick()))
 		main.show_frame()
-	# The far map goes to the GPU only twice a second.
-	await get_tree().create_timer(0.6).timeout
+	# The far map goes to the GPU only twice a second. A timer of the scene would count the long replay as waiting.
+	OS.delay_msec(600)
 	main.show_frame()
 	var far := _far_ruts()
 	var hash_before := host.get_state_hash()

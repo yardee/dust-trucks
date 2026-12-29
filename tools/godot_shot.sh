@@ -21,8 +21,8 @@ repository="$(cd "$(dirname "$0")/.." && pwd)"
 source "$repository/hosts/godot/prepare.sh"
 mkdir -p "$(dirname "$picture")"
 rm -f "$picture"
-# The limit on pictures closes the window when a script does not even load.
-godot --path "$project" --quit-after 3000 --resolution "$size" --audio-driver Dummy -- \
+# The limit on pictures closes the window when a script does not even load. Behind another window it is never drawn.
+godot --path "$project" --always-on-top --quit-after 3000 --resolution "$size" --audio-driver Dummy -- \
   "--replay=$recording" "--seconds=$seconds" "--shot=$picture" ${arguments[@]+"${arguments[@]}"}
 if [ ! -s "$picture" ]; then
   echo "no picture was made: $picture" >&2

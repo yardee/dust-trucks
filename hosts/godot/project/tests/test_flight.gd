@@ -17,6 +17,7 @@ func _initialize() -> void:
 	truck.set_script(load("res://scripts/truck.gd"))
 	root.add_child(truck)
 	truck.build(host, JSON.parse_string(FileAccess.get_file_as_string(data.path_join("vehicles/race_truck.json"))))
+	truck._add_rubble(ShaderMaterial.new())
 	wheels(truck)
 	dust()
 	wheels(truck)
@@ -24,9 +25,24 @@ func _initialize() -> void:
 	clods()
 	struck_clods(truck)
 	falling()
+	rubble(truck)
 	host.close()
 	print("test_flight: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
+
+
+# Lumps on the edges of the ruts lie on the ground of the core, beside the wheels and not in their way.
+func rubble(truck: Node3D) -> void:
+	var numbers: PackedFloat32Array = truck.rubble.multimesh.buffer
+	var count: int = truck.rubble.get_count()
+	expect(count > 100, "%d lumps lie along the ruts" % count)
+	var wrong := 0
+	for i in count:
+		var k := i * CLOD_FLOATS
+		var high := numbers[k + 7]
+		wrong += int(absf(high) > 1.0 or numbers[k + 12 + 4] < 0.5 or numbers[k + 12 + 4] > 2.5)
+	expect(wrong == 0, "%d of them hang in the air or lie in dry soil" % wrong)
+	expect(truck.rubble.multimesh.visible_instance_count == count, "all of them are drawn")
 
 
 # Only wheels that turn fast are smeared.

@@ -31,6 +31,21 @@ vec4 untouched_kind(vec2 at) {
 			+ soil_kind(found.z) * (1.0 - f.x) * f.y + soil_kind(found.w) * f.x * f.y;
 }
 
+// Mud that a tyre pressed aside: soft bulges, and streaks along the way it went. Seen from the side of the wall.
+void wall_relief(vec3 at, vec3 face, vec3 dx, vec3 dy, out vec3 slope, out vec2 shape) {
+	bool across = abs(face.x) > abs(face.z);
+	vec2 spot = across ? at.zy : at.xy;
+	vec2 sx = across ? dx.zy : dx.xy;
+	vec2 sy = across ? dy.zy : dy.xy;
+	const vec2 BULGES = vec2(0.45, 0.8);
+	const vec2 STREAKS = vec2(0.5, 3.6);
+	vec4 bulge = textureGrad(soil_noise, spot * BULGES, sx * BULGES, sy * BULGES);
+	vec4 streak = textureGrad(soil_noise, spot * STREAKS + 0.37, sx * STREAKS, sy * STREAKS);
+	vec2 bent = 2.6 * (bulge.rg - 0.5) + vec2(0.4, 1.5) * (streak.rg - 0.5);
+	slope = across ? vec3(0.0, bent.y, bent.x) : vec3(bent.x, bent.y, 0.0);
+	shape = vec2(0.15 + 0.7 * mix(bulge.b, streak.b, 0.5), mix(bulge.a, streak.a, 0.6));
+}
+
 // `amounts` holds wetness, compaction and depth of the rut. `strange` is the share of soil that was brought here
 // from another material, whose shares are `kind`.
 void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts,
@@ -40,6 +55,7 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 	float pixel = min(length(dx), length(dy));
 	// On the crest of a wall the normal of the corners points up although both sides fall steeply.
 	vec3 face = cross(dx, dy);
+	float flat_top = abs(face.y) / max(length(face), 1e-9);
 	face = normalize(normal + 1.8 * face * sign(dot(face, normal)) / max(length(face), 1e-9));
 	// A pixel sees everything that passes it. Making its footprint longer lets the filter of the textures blur the ground
 	// along the way and leaves the shapes and the truck sharp.
@@ -59,7 +75,12 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 	float wild = 1.0 - lane;
 
 	float level = smoothstep(0.90, 0.985, min(normal.y, face.y));
-	float cut = 1.0 - smoothstep(0.72, 0.95, face.y);
+	// The upper edge breaks off here and there, although the corners of the mesh stand in a row.
+	float broken = texture(soil_noise, at.xz / 1.3).b - 0.5;
+	float cut = 1.0 - smoothstep(0.72, 0.95, face.y + 0.5 * broken * (1.0 - smoothstep(0.95, 0.995, face.y)));
+	// The row of the mesh between the wall and the level ground would shine as one straight line.
+	float lip = max(smoothstep(0.0, 0.5, cut) * smoothstep(0.15, 0.6, face.y),
+			smoothstep(0.985, 0.90, normal.y + 0.1 * broken) * smoothstep(0.6, 0.9, flat_top));
 	float rut = amounts.z;
 	float packed = amounts.y;
 
@@ -105,10 +126,17 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 		albedo = mix(albedo, green * (0.4 + 1.2 * moss.y), weeds);
 	}
 
-	// Wheels press the lumps flat; a wall that broke off is rougher than anything else.
-	float strength = mix(1.0, 0.35, smoothstep(0.3, 1.0, packed) * (1.0 - won.w)) * mix(1.0, 1.5, cut * mud);
+	// Wheels press the lumps flat. A wall is smeared by the tyre; the wrinkles of level mud would make it look like foil.
+	float strength = mix(1.0, 0.35, smoothstep(0.3, 1.0, packed) * (1.0 - won.w)) * mix(1.0, 0.22, cut * mud);
 	strength *= mix(1.0, 0.45, won.w * lane);
 	slope *= strength;
+	if (cut * mud > 0.02) {
+		vec3 smeared_slope;
+		vec2 smeared;
+		wall_relief(at, face, dx, dy, smeared_slope, smeared);
+		slope += cut * mud * smeared_slope;
+		shape = mix(shape, smeared, 0.75 * cut * mud);
+	}
 
 	// The same shapes again, five times larger: they carry the picture where the small ones are finer than a pixel.
 	vec2 wide = TURNED * at.xz / 5.3 / DETAIL_TILE;
@@ -120,7 +148,7 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 
 	albedo *= mix(0.55, 1.12, smoothstep(0.0, 0.7, shape.x));
 	albedo *= (0.72 + 0.56 * lumps.b) * (0.7 + 0.6 * patches.a) * (0.72 + 0.56 * regions.a);
-	albedo *= mix(1.0, 0.82, max(rut, cut) * mud);
+	albedo *= mix(1.0, 0.72, max(0.6 * rut, cut) * mud) * mix(1.0, 0.55, lip * mud);
 
 	// Fine earth is packed between the stones of the lane; those that wheels threw out lie bare along its edge.
 	float stones = won.w;
@@ -139,7 +167,8 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 	soil_wet(wet, shape, albedo, roughness);
 	// A tyre leaves a smooth skin that shines in one piece.
 	roughness = mix(roughness, 0.22 + 0.12 * lumps.b, mud * wet * smoothstep(0.15, 0.6, max(packed, rut)) * level);
-	roughness = mix(roughness, 0.42, cut * mud * wet);
+	roughness = mix(roughness, mix(0.62, 0.36, smoothstep(0.35, 0.65, shape.x)), cut * mud * wet);
+	roughness = mix(roughness, 0.9, 0.9 * lip * mud);
 	roughness = mix(roughness, 0.95, weeds);
 
 	// Standing water, in the hollows of the picture. The simulation gives none.

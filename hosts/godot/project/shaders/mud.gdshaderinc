@@ -2,6 +2,9 @@
 
 uniform sampler3D noise_map : filter_linear, repeat_enable;  // coarse, drops, fine, crumbs; repeats after 1
 
+const float WHEEL_DUST = 0.5;  // a wheel shakes most of its dust off
+const float DRY_WHEEL = 0.6;   // the black rubber shows through dry mud
+
 struct Mud {
 	vec3 albedo;
 	float roughness;

@@ -5,6 +5,7 @@
 #include "dt_dirt.h"
 #include "dt_host.h"
 #include "dt_roadside.h"
+#include "dt_rubble.h"
 #include "dt_sound.h"
 #include "dt_spray.h"
 #include "dt_terrain.h"
@@ -23,6 +24,7 @@ void initialize(ModuleInitializationLevel level) {
   GDREGISTER_CLASS(DtDirt);
   GDREGISTER_CLASS(DtSpray);
   GDREGISTER_CLASS(DtRoadside);
+  GDREGISTER_CLASS(DtRubble);
 }
 
 void terminate(ModuleInitializationLevel) {}

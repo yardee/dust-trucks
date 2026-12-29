@@ -3,7 +3,9 @@
 extends Node3D
 
 const SHADER := preload("res://shaders/roadside.gdshader")
+const SHADOW := preload("res://shaders/roadside_shadow.gdshader")
 const DRAWN_TO := 80.0  # m
+const SHADOWS_TO := 45.0  # m
 const BLADES := 15
 const TIP := Color(0.85, 0.16, 0.03)
 
@@ -15,6 +17,7 @@ var stakes := 0
 
 var _host: DtHost
 var _materials: Array[ShaderMaterial] = []
+var _shadow := ShaderMaterial.new()
 
 
 # `area` is the content of the world file. Call it while the simulation stands, because it asks for many heights.
@@ -30,6 +33,10 @@ func setup(host: DtHost, area: Dictionary, terrain: DtTerrain) -> void:
 		material.set_shader_parameter("map_origin", far.get_shader_parameter("map_origin"))
 		material.set_shader_parameter("map_cell", float(far.get_shader_parameter("tile_size")) / int(far.get_shader_parameter("tile_cells")))
 		_materials.append(material)
+	_shadow.shader = SHADOW
+	_shadow.set_shader_parameter("drawn_to", SHADOWS_TO)
+	for sun: DirectionalLight3D in get_parent().find_children("*", "DirectionalLight3D", true, false):
+		_shadow.set_shader_parameter("to_sun", sun.global_basis.z)
 	var found := DtRoadside.scatter(host, area)
 	var tuft := _tuft()
 	var stone := SphereMesh.new()
@@ -37,9 +44,12 @@ func setup(host: DtHost, area: Dictionary, terrain: DtTerrain) -> void:
 	stone.height = 2.0
 	stone.radial_segments = 9
 	stone.rings = 4
+	# The shadow map would have to draw every blade again for each of its parts.
+	var flat := QuadMesh.new()
 	for chunk: Dictionary in found["chunks"]:
-		tufts += _add_chunk(chunk["origin"], chunk["tufts"], tuft, GRASS)
-		stones += _add_chunk(chunk["origin"], chunk["stones"], stone, STONES)
+		tufts += _add_chunk(chunk["origin"], chunk["tufts"], tuft, _materials[GRASS], DRAWN_TO)
+		stones += _add_chunk(chunk["origin"], chunk["stones"], stone, _materials[STONES], DRAWN_TO)
+		_add_chunk(chunk["origin"], chunk["tufts"], flat, _shadow, SHADOWS_TO)
 	var places: Array = found["stakes"]
 	stakes = places.size()
 	var pieces := MultiMesh.new()
@@ -60,9 +70,10 @@ func _update() -> void:
 	var to_body := _host.get_body().affine_inverse()
 	for material in _materials:
 		material.set_shader_parameter("to_body", to_body)
+	_shadow.set_shader_parameter("to_body", to_body)
 
 
-func _add_chunk(origin: Vector3, buffer: PackedFloat32Array, mesh: Mesh, kind: int) -> int:
+func _add_chunk(origin: Vector3, buffer: PackedFloat32Array, mesh: Mesh, material: Material, drawn_to: float) -> int:
 	if buffer.is_empty():
 		return 0
 	var pieces := MultiMesh.new()
@@ -73,10 +84,10 @@ func _add_chunk(origin: Vector3, buffer: PackedFloat32Array, mesh: Mesh, kind: i
 	pieces.buffer = buffer
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = pieces
-	node.material_override = _materials[kind]
+	node.material_override = material
 	node.position = origin
 	# Measured to the middle of the chunk, which is 27 m wide.
-	node.visibility_range_end = DRAWN_TO + 20
+	node.visibility_range_end = drawn_to + 20
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return pieces.instance_count
