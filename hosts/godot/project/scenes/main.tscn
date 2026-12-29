@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/main.gd" id="main"]
 [ext_resource type="Script" path="res://scripts/truck.gd" id="truck"]
 [ext_resource type="Script" path="res://scripts/hud.gd" id="hud"]
+[ext_resource type="Script" path="res://scripts/roadside.gd" id="roadside"]
 [ext_resource type="Shader" path="res://shaders/ground_tile.gdshader" id="tile_shader"]
 [ext_resource type="Shader" path="res://shaders/ground_far.gdshader" id="far_shader"]
 [ext_resource type="Shader" path="res://shaders/clod.gdshader" id="clod_shader"]
@@ -94,6 +95,9 @@ multimesh = SubResource("clods")
 
 [node name="Rocks" type="MultiMeshInstance3D" parent="."]
 multimesh = SubResource("rocks")
+
+[node name="Roadside" type="Node3D" parent="."]
+script = ExtResource("roadside")
 
 [node name="Truck" type="Node3D" parent="."]
 script = ExtResource("truck")

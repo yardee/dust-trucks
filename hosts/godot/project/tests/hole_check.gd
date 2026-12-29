@@ -15,7 +15,7 @@ func _ready() -> void:
 	main = get_parent()
 	camera = main.camera
 	main.get_node("Hud").visible = false
-	for node: String in ["Truck", "Clods", "Rocks"]:
+	for node: String in ["Truck", "Clods", "Rocks", "Roadside"]:
 		main.get_node(node).visible = false
 	var environment: Environment = main.get_node("Environment").environment
 	environment.background_mode = Environment.BG_COLOR

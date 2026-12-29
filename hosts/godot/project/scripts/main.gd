@@ -46,6 +46,7 @@ func _ready() -> void:
 	var area := _read_json(data.path_join("worlds/%s.json" % WORLD))
 	terrain.setup(host, Vector2(area["width_m"], area["length_m"]))
 	_remember_ground()
+	$Roadside.setup(host, area, terrain)
 	show_frame()
 
 	if options.has("shot"):
