@@ -1,5 +1,5 @@
 #!/bin/bash
-# hosts/godot/test.sh   Tests of the Godot shell. Opens four windows for a few seconds each.
+# hosts/godot/test.sh   Tests of the Godot shell. Opens seven windows for a few seconds each.
 # WINDOWS=0 leaves out what needs a window.
 # FULL_SCREEN=1 also switches to the full screen and back, which takes the whole screen for two seconds.
 set -uo pipefail
@@ -31,7 +31,8 @@ refuses() {
   local text="$1" said
   shift
   if said="$("$@" 2>&1)"; then echo "it did not fail: $said"; return 1; fi
-  grep -qF "$text" <<<"$said" && echo "refused with: $text" || { echo "expected \"$text\", got: $said"; return 1; }
+  if grep -q 'leaked at exit' <<<"$said"; then echo "it leaks: $said"; return 1; fi
+  grep -qF -- "$text" <<<"$said" && echo "refused with: $text" || { echo "expected \"$text\", got: $said"; return 1; }
 }
 
 same_hash() {  # <log of a Godot run> <hash without an engine>
@@ -58,11 +59,16 @@ rm -rf "$out/model" && mkdir -p "$out/model"
 check model godot --headless --path "$project" --quit-after 100000 --script res://tests/test_model.gd -- "$data" "$out/model"
 check dirt godot --headless --path "$project" --quit-after 100000 --script res://tests/test_dirt.gd -- "$data"
 check flight godot --headless --path "$project" --quit-after 100000 --script res://tests/test_flight.gd -- "$data"
+check motion godot --headless --path "$project" --quit-after 100000 --script res://tests/test_motion.gd -- "$data"
+check picture_mode godot --headless --path "$project" --quit-after 100000 --script res://tests/test_picture.gd -- "--settings=$out/tuning.json" "--out=$out"
 check roadside godot --headless --path "$project" --quit-after 100000 --script res://tests/test_roadside.gd -- "$data"
 check host_hash same_hash "$out/host.log" "$hash_5"
 headless=(godot --headless --path "$project" --quit-after 3000 -- "--replay=$out/drive.rec" --seconds=1 "--shot=$out/none.png")
 check no_window refuses "no picture could be drawn" "${headless[@]}"
 check no_such_view refuses "unknown view" "${headless[@]}" --view=nonsense
+check no_upscaler refuses "unknown --upscale=dlss" "${headless[@]}" --upscale=dlss
+check small_scale refuses "is not between 0.33 and 1" "${headless[@]}" --upscale=mfx_temporal --scale=0.2
+check csv_alone refuses "--csv needs --measure" "${headless[@]}" "--csv=$out/none.csv"
 mkdir -p "$out/idle"
 printf '#!/bin/bash\n' >"$out/idle/godot"
 chmod +x "$out/idle/godot"
@@ -76,6 +82,12 @@ if [ "${WINDOWS:-1}" != 0 ]; then
   check shot "$repository/tools/godot_shot.sh" "$out/drive.rec" "$length" "$out/shot.png"
   check shot_hash same_hash "$out/shot.log" "$hash_end"
   check picture test -s "$out/shot.png"
+  check upscaler "$repository/tools/godot_shot.sh" "$out/drive.rec" "$length" "$out/upscaler.png" --upscale=mfx_temporal --scale=0.67
+  check upscaler_hash same_hash "$out/upscaler.log" "$hash_end"
+  # The engine warns about the first of these and is silent about the second.
+  other=("${window[@]}" --quit-after 3000 -- "--replay=$out/drive.rec" --seconds=1 "--shot=$out/none.png")
+  check no_temporal refuses "Falling back to FSR 2" "${other[@]}" --upscale=mfx_temporal --scale=0.33
+  check no_spatial refuses "the engine draws with off" "${other[@]}" --upscale=mfx_spatial --scale=1
   check holes "${window[@]}" --quit-after 3000 -- \
     "--replay=$out/drive.rec" "--seconds=$length" --check=hole "--save=$out/holes.png"
   check old_ground "${window[@]}" --quit-after 20000 -- \

@@ -13,12 +13,14 @@ var spray := DtSpray.new()
 var _host: DtHost
 var _dirt: DtDirt
 var _materials: Array[ShaderMaterial] = []
+var _mud: ShaderMaterial
 
 
 func setup(host: DtHost, dirt: DtDirt, noise: ImageTexture3D) -> void:
 	_host = host
 	_dirt = dirt
 	spray.setup(_cloud(MUD, MOST_MUD, noise), _cloud(DUST, MOST_DUST, noise))
+	_mud = _materials[0]
 	spray.set_noise(SOIL_NOISE.get_image())
 
 
@@ -28,6 +30,11 @@ func light(sun: DirectionalLight3D) -> void:
 	for material in _materials:
 		material.set_shader_parameter("to_sun", sun.global_basis.z)
 		material.set_shader_parameter("sun_light", Vector3(color.r, color.g, color.b))
+
+
+# `angle` in rad that one pixel of the picture covers, see picture.gd.
+func set_pixel(angle: float) -> void:
+	_mud.set_shader_parameter("pixel", angle)
 
 
 func update() -> void:

@@ -9,12 +9,10 @@ uniform float drawn_to = 80.0;  // m
 uniform sampler2D surfaces : filter_nearest, repeat_disable;  // the far map of the ground
 uniform ivec2 map_origin;
 uniform float map_cell = 0.8;   // m
+uniform float pixel = 0.000655; // rad that one pixel covers, what is thinner flickers
 
 varying vec3 color;
 varying float rough;
-
-// Angle of one pixel at the usual size of the picture. What is thinner flickers.
-const float PIXEL = 0.0008;
 
 float hash(vec3 p) {
 	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
@@ -44,7 +42,7 @@ void vertex() {
 		float rest = 1.0 - 0.88 * pressed;
 		place += aside * place.y * 0.8 * pressed;
 		place.y *= rest;
-		float wide = max(0.5 * UV2.x * high, 0.5 * PIXEL * away) * (1.0 - 0.85 * UV.y) * step(0.01, share);
+		float wide = max(0.5 * UV2.x * high, 0.5 * pixel * away) * (1.0 - 0.85 * UV.y) * step(0.01, share);
 		place += normalize(normal) * (UV.x * 2.0 - 1.0) * wide;
 		// Lit like the ground it stands on, or every blade would glitter on its own.
 		normal = normalize(vec3(0.0, 1.0, 0.0) + 0.35 * normalize(vec3(VERTEX.x, 0.0, VERTEX.z) + 0.001));
@@ -59,7 +57,7 @@ void vertex() {
 		rough = 0.8;
 	} else {
 		// A stake yields and comes back up.
-		float thick = max(1.0, 0.7 * PIXEL * away / 0.018);
+		float thick = max(1.0, 0.7 * pixel * away / 0.018);
 		place = mat3(MODEL_MATRIX) * vec3(VERTEX.x * thick, VERTEX.y, VERTEX.z * thick);
 		place += aside * place.y * 1.2 * pressed;
 		place.y *= 1.0 - 0.85 * pressed;

@@ -38,6 +38,8 @@ class DtTerrain : public godot::Node3D {
 
   int get_drawn_tiles() const { return static_cast<int>(shown_.size()); }
   int get_received_tiles() const { return received_; }  // by the last update
+  // By the last update: tiles that were not drawn before it, so that there is no motion to where they are.
+  int get_teleported() const { return teleported_; }
 
  protected:
   static void _bind_methods();
@@ -50,6 +52,7 @@ class DtTerrain : public godot::Node3D {
 
   struct Slot {
     int tx = 0, tz = 0;
+    int drawn_tx = 0, drawn_tz = 0;  // what the instance shows
     bool held = false, dirty = false, shown = false;
     uint32_t wanted = 0;
     float low = 0, high = 0;
@@ -88,7 +91,7 @@ class DtTerrain : public godot::Node3D {
   std::vector<Place> dirty_, shown_, drawn_;
   std::vector<dt_tile> tiles_;
   uint32_t selection_ = 0;
-  int received_ = 0;
+  int received_ = 0, teleported_ = 0;
   godot::Vector3 viewer_, selected_from_;
 
   int map_x_ = 0, map_z_ = 0, map_width_ = 0, map_length_ = 0;  // first tile and size in tiles
