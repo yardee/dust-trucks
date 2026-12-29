@@ -220,7 +220,7 @@ void DtSpray::raise_dust(Step &step, const dt_spray &emitter, size_t source, int
   const float slip = std::abs(step.frame.wheel[wheel].slip_speed);
   const float per_meter = (wheel < 2 ? 0.8f : 3.2f) * std::sqrt(saturate(strength / 9));
   const float full = 0.35f + 0.65f * saturate(step.speed / 22);
-  for (int n = count_of(owed[0], std::min(per_meter * (step.speed + 0.5f * slip), 110.0f), step.dt); n > 0; --n) {
+  for (int n = count_of(owed[0], std::min(per_meter * (step.speed + 0.3f * slip), 110.0f), step.dt); n > 0; --n) {
     Piece p;
     p.birth = static_cast<float>(time_) - step.dt * random();
     p.position = at - step.velocity * (static_cast<float>(time_) - p.birth) + around(emitter.size) + Vector3(0, 0.15f, 0);
@@ -229,7 +229,7 @@ void DtSpray::raise_dust(Step &step, const dt_spray &emitter, size_t source, int
     p.velocity.y = between(0.6f, 1.6f + 0.17f * step.speed);
     p.size = between(0.32f, 0.55f) * (0.6f + 0.4f * full);
     p.drag = between(1.4f, 2.6f);
-    p.death = p.birth + between(1.4f, 3.4f);
+    p.death = p.birth + between(1.2f, 2.8f);
     p.seed = random();
     p.kind = KIND_DUST;
     const float shade = between(0.85f, 1.15f);

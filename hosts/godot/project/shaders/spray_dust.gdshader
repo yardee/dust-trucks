@@ -27,9 +27,9 @@ void vertex() {
 	tint = COLOR;
 	// A piece around the camera costs a layer over the whole picture and shows nothing but fog.
 	float covers = size / max(-center.z, 0.01);
-	tint.a *= smoothstep(0.0, 0.03, f.share) * pow(1.0 - f.share, 1.3) * smoothstep(1.0, 0.45, covers) * smoothstep(1.2, 2.8, -center.z);
+	tint.a *= smoothstep(0.0, 0.03, f.share) * pow(1.0 - f.share, 1.3) * smoothstep(0.80, 0.35, covers) * smoothstep(1.2, 2.8, -center.z);
 	// Nothing to see is not worth a quad.
-	VERTEX = f.alive && tint.a > 0.01 ? center + vec3(corner, 0.0) * size : vec3(0.0, 0.0, 10.0);
+	VERTEX = f.alive && tint.a > 0.02 ? center + vec3(corner, 0.0) * size : vec3(0.0, 0.0, 10.0);
 	// Grains send most of the light on, so dust glows against the sun.
 	vec3 sun = mat3(VIEW_MATRIX) * to_sun;
 	float towards = max(dot(sun, normalize(center)), 0.0);
@@ -48,7 +48,7 @@ void fragment() {
 	}
 	vec4 wide = texture(noise_map, vec3(p * 0.21, piece.x * 9.0 + piece.z * 0.12));
 	// Billows with an edge and shaded hollows, or the plume would be a flat fog.
-	float dense = 0.75 * wide.r + 0.25 * wide.b + 0.55 * round_ - 0.25 * piece.z;
+	float dense = 0.95 * wide.r + 0.30 * wide.b + 0.85 * round_ - 0.35 - 0.25 * piece.z;
 	float body = smoothstep(0.42, 0.88, dense);
 	float behind = textureLod(depth_map, SCREEN_UV, 0.0).r;
 	vec4 there = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, behind, 1.0);
