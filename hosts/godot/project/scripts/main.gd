@@ -7,12 +7,15 @@
 #   --shot=<png> --seconds=<s> [--view=<name>]    see shot.gd
 #   --check=holes --replay=<file> --seconds=<s>   see hole_check.gd
 #   --settings=<file>   keeps the changes made in the tuning panel there instead of in user://
+#   --smear=off         leaves the ground sharp at speed, as F3 does
 #   --show=panel,graph,hint     opens these parts of the display at the start
 extends Node3D
 
 const WORLD := "test_area"
 const VEHICLE := "race_truck"
 const SEED := 1
+# Of a picture in s, short because the smear should be felt and not seen.
+const EXPOSURE := 1.0 / 280
 const Controls := preload("res://scripts/controls.gd")
 const Tuning := preload("res://scripts/tuning.gd")
 
@@ -24,6 +27,7 @@ const Tuning := preload("res://scripts/tuning.gd")
 
 var options := {}
 var running := false
+var smear := true  # whether fast ground is blurred
 var controls: Controls
 
 
@@ -31,6 +35,7 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=", true, 1)
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
+	smear = options.get("smear", "on") != "off"
 	var data: String = options.get("data", ProjectSettings.globalize_path("res://").path_join("../../../data").simplify_path())
 	host.failed.connect(_fail)
 	if not host.open(data, WORLD, VEHICLE, SEED):
@@ -72,8 +77,14 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
-		get_tree().quit()
+	if not event.is_pressed() or event.is_echo():
+		return
+	match (event as InputEventKey).physical_keycode:
+		KEY_ESCAPE:
+			get_tree().quit()
+		KEY_F3:
+			smear = not smear
+			$Hud.show_note("Rozmazání země je %s." % ("zapnuté" if smear else "vypnuté"))
 
 
 func _exit_tree() -> void:
@@ -88,6 +99,8 @@ func show_frame() -> void:
 	host.refresh()
 	camera.transform = host.get_camera()
 	camera.fov = host.get_camera_fov()
+	var strength := smoothstep(40, 100, absf(host.get_speed_kmh())) if smear else 0.0
+	terrain.set_look("smear", host.get_velocity() * EXPOSURE * strength)
 	terrain.update(host, camera.position)
 	clods.update(host)
 

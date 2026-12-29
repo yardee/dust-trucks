@@ -20,7 +20,7 @@ const DARK := Color("1a1611")
 
 const KEY_HINTS := [
 	["W S", "plyn a brzda"], ["A D", "řízení"], ["Mezerník", "ruční brzda"], ["Q", "redukce"], ["E", "uzávěrka"],
-	["C", "kamera"], ["R", "zpět na kola"], ["Tab", "ladění"], ["F1", "nápověda"], ["F2", "graf"],
+	["C", "kamera"], ["R", "zpět na kola"], ["Tab", "ladění"], ["F1", "nápověda"], ["F2", "graf"], ["F3", "rozmazání"],
 	["F11", "celá obrazovka"], ["Esc", "konec"],
 ]
 const PAD_HINTS := [

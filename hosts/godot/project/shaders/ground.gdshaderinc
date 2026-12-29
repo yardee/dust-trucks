@@ -10,6 +10,9 @@ uniform float map_cell = 0.8;
 // Wetness that the materials have in the world file. Only the difference from it comes from driving.
 uniform vec4 usual_wetness = vec4(0.23, 1.0, 0.51, 0.17);
 
+// How far the ground passes the camera in one exposure, in metres. Zero switches the smear off.
+uniform vec3 smear = vec3(0.0);
+
 // Place in the map in cells, measured from the middle of the first sample.
 vec2 map_place(vec2 at) {
 	return clamp(at / map_cell - vec2(map_origin), vec2(0.0), vec2(textureSize(untouched, 0) - 1) - 0.001);
@@ -34,10 +37,18 @@ void ground_surface(vec3 at, vec3 normal, vec4 kind, float strange, vec3 amounts
 		out vec3 albedo, out float roughness, out float occlusion, out vec3 bent) {
 	vec3 dx = dFdx(at);
 	vec3 dy = dFdy(at);
+	float pixel = min(length(dx), length(dy));
 	// On the crest of a wall the normal of the corners points up although both sides fall steeply.
 	vec3 face = cross(dx, dy);
 	face = normalize(normal + 1.8 * face * sign(dot(face, normal)) / max(length(face), 1e-9));
-	float pixel = min(length(dx), length(dy));
+	// A pixel sees everything that passes it. Making its footprint longer lets the filter of the textures blur the ground
+	// along the way and leaves the shapes and the truck sharp.
+	vec2 along = vec2(dot(dx, smear), dot(dy, smear));
+	float moving = length(along);
+	if (moving > 1e-9) {
+		dx += smear * along.x / moving;
+		dy += smear * along.y / moving;
+	}
 	vec4 patches = texture(soil_noise, at.xz / 11.0);
 	vec4 regions = texture(soil_noise, TURNED * at.xz / 83.0);
 
