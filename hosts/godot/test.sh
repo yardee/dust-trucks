@@ -26,6 +26,14 @@ check() {
   fi
 }
 
+# refuses <text> <command...>   passes when the command fails and says why
+refuses() {
+  local text="$1" said
+  shift
+  if said="$("$@" 2>&1)"; then echo "it did not fail: $said"; return 1; fi
+  grep -qF "$text" <<<"$said" && echo "refused with: $text" || { echo "expected \"$text\", got: $said"; return 1; }
+}
+
 same_hash() {  # <log of a Godot run> <hash without an engine>
   if grep -q "state hash $2 " "$1"; then echo "$2"; else echo "expected $2, got: $(grep 'state hash' "$1")"; false; fi
 }
@@ -46,6 +54,14 @@ check dirt godot --headless --path "$project" --quit-after 100000 --script res:/
 check flight godot --headless --path "$project" --quit-after 100000 --script res://tests/test_flight.gd -- "$data"
 check roadside godot --headless --path "$project" --quit-after 100000 --script res://tests/test_roadside.gd -- "$data"
 check host_hash same_hash "$out/host.log" "$hash_5"
+headless=(godot --headless --path "$project" --quit-after 3000 -- "--replay=$out/drive.rec" --seconds=1 "--shot=$out/none.png")
+check no_window refuses "no picture could be drawn" "${headless[@]}"
+check no_such_view refuses "unknown view" "${headless[@]}" --view=nonsense
+mkdir -p "$out/idle"
+printf '#!/bin/bash\n' >"$out/idle/godot"
+chmod +x "$out/idle/godot"
+echo old >"$out/none.png"
+check no_picture refuses "no picture was made" env "PATH=$out/idle:$PATH" "$repository/tools/godot_shot.sh" "$out/drive.rec" 1 "$out/none.png"
 if [ "${WINDOWS:-1}" != 0 ]; then
   rm -f "$out/shot.png"
   check shot "$repository/tools/godot_shot.sh" "$out/drive.rec" "$length" "$out/shot.png"

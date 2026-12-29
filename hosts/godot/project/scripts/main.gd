@@ -16,6 +16,8 @@ const VEHICLE := "race_truck"
 const SEED := 1
 # Of a picture in s, short because the smear should be felt and not seen.
 const EXPOSURE := 1.0 / 280
+# In s, before a run that needs pictures and that nobody watches gives up.
+const LONGEST_WITHOUT_PICTURE := 10.0
 const Controls := preload("res://scripts/controls.gd")
 const Tuning := preload("res://scripts/tuning.gd")
 
@@ -29,6 +31,9 @@ var options := {}
 var running := false
 var smear := true  # whether fast ground is blurred
 var controls: Controls
+
+var _pictures := 0
+var _without_picture := 0.0
 
 
 func _ready() -> void:
@@ -69,7 +74,9 @@ func _ready() -> void:
 			_fail(host.get_last_error())
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if options.has("shot") or options.has("check"):
+		_expect_pictures(delta)
 	if running:
 		controls.send(host)
 		show_frame()
@@ -103,6 +110,18 @@ func show_frame() -> void:
 	terrain.set_look("smear", host.get_velocity() * EXPOSURE * strength)
 	terrain.update(host, camera.position)
 	clods.update(host)
+
+
+# A hidden window is not drawn, and waiting for its picture would never end.
+func _expect_pictures(delta: float) -> void:
+	# One long step is a busy simulation and not a hidden window.
+	_without_picture += minf(delta, 0.1)
+	if Engine.get_frames_drawn() != _pictures:
+		_pictures = Engine.get_frames_drawn()
+		_without_picture = 0
+	elif _without_picture > LONGEST_WITHOUT_PICTURE:
+		_without_picture = 0
+		_fail("no picture could be drawn, is the window hidden?")
 
 
 func _build_tools(vehicle: Dictionary) -> void:
