@@ -107,10 +107,11 @@ Dictionary DtRoadside::scatter(DtHost *host, const Dictionary &in) {
           const float off = area.outside(x, z);
           if (off < kNearest || off > kFarthest || std::abs(x) > area.half_width || std::abs(z) > area.half_length) continue;
           const float fade = 1 - smooth(kFarthest * 0.5f, kFarthest, off);
-          const float clump = smooth(0.28f, 0.58f, 0.6f * patches(x, z, 5, 3) + 0.4f * patches(x, z, 1.7f, 4));
+          // Seeds fall close to where grass already stands: thick clumps, bare ground between them and few loners.
+          const float clump = smooth(0.44f, 0.68f, 0.45f * patches(x, z, 6.5f, 3) + 0.35f * patches(x, z, 2.3f, 4) + 0.2f * patches(x, z, 1.1f, 14));
           const float a = number(i, k, 5), b = number(i, k, 6), turn = 6.2831853f * number(i, k, 7);
-          if (number(i, k, 8) < fade * (0.02f + 0.22f * std::exp(-off / 5) + 0.7f * std::exp(-off / 10) * clump)) {
-            const float high = (0.14f + 0.32f * a * std::sqrt(clump)) * (1 - 0.3f * smooth(1.5f, 0, off));
+          if (number(i, k, 8) < fade * (0.012f + 0.05f * std::exp(-off / 5) + 1.25f * std::exp(-off / 13) * clump)) {
+            const float high = (0.09f + 0.16f * a * a + 0.27f * clump * (0.3f + 0.7f * a)) * (1 - 0.3f * smooth(1.5f, 0, off));
             const Vector3 at(x, ground(x, z), z);
             append(tufts, Transform3D(Basis(Vector3(0, 1, 0), turn).scaled(Vector3(1, 1, 1) * high), at - origin), a, b,
                    smooth(0.45f, 0.7f, patches(x, z, 14, 9)));
