@@ -1,0 +1,32 @@
+#pragma once
+
+#include "base/tuning.h"
+#include "dt/dt_api.h"
+#include "game/drive_input.h"
+
+namespace dt {
+
+// Turns on/off keys into gradual pedals and steering. Analog values pass through unchanged.
+//
+// low_range and diff_lock toggle on each press; reverse is selected while its button is held.
+// On the keyboard the brake key also backs up once the truck stands, and the throttle key then brakes.
+class InputShaper {
+ public:
+  explicit InputShaper(Tuning& tuning);
+
+  // `speed` is the forward speed in m/s, negative when rolling backwards.
+  DriveInput step(const dt_input& input, float speed, float dt);
+
+ private:
+  void shape_keys(const dt_input& input, float speed, float dt);
+
+  const float *tap_level_, *tap_time_, *full_time_, *release_time_, *drop_time_, *brake_time_;
+  const float *steer_time_slow_, *steer_time_fast_, *steer_lock_fast_, *steer_return_;
+
+  float throttle_ = 0, brake_ = 0, steer_ = 0;
+  bool backing_ = false;
+  bool low_range_ = false, diff_lock_ = false;
+  bool low_range_held_ = false, diff_lock_held_ = false, camera_held_ = false, reset_held_ = false;
+};
+
+}  // namespace dt
