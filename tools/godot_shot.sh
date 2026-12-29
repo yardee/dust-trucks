@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/godot_shot.sh <recording> <seconds> <png> [--view=core|side|wheel|front_wheel|rear|front|top|back] [--size=1600x900]
 #                    [--truck=model|standin|<folder>]
-# Replays a recording up to a moment in a window that closes by itself, saves the picture and prints the state hash.
+# Replays a recording up to a moment without a window, saves the picture and prints the state hash.
 set -euo pipefail
 if [ $# -lt 3 ]; then
   sed -n 2,4p "$0"
@@ -24,8 +24,8 @@ repository="$(cd "$(dirname "$0")/.." && pwd)"
 source "$repository/hosts/godot/prepare.sh"
 mkdir -p "$(dirname "$picture")"
 rm -f "$picture"
-# The limit on pictures closes the window when a script does not even load. Behind another window it is never drawn.
-godot --path "$project" --always-on-top --quit-after 3000 --resolution "$size" --audio-driver Dummy -- \
+# The limit on pictures ends the game when a script does not even load.
+"$repository/tools/godot_unseen" --path "$project" --quit-after 3000 --resolution "$size" --audio-driver Dummy -- \
   "--replay=$recording" "--seconds=$seconds" "--shot=$picture" ${arguments[@]+"${arguments[@]}"}
 if [ ! -s "$picture" ]; then
   echo "no picture was made: $picture" >&2

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""tools/godot_unseen <arguments of godot>
+
+Runs Godot with the real graphics card but without a window, so that tests and pictures never disturb whoever works at
+the computer. macOS only: the engine draws as if it were embedded in its editor, and this script plays the editor.
+--maximized becomes 3024x1834, the size of the maximized window on the reference Mac.
+"""
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+
+
+def main() -> int:
+    arguments = []
+    own = sys.argv[1:]
+    cut = own.index("--") if "--" in own else len(own)
+    for argument in own[:cut]:
+        if argument == "--maximized":
+            arguments += ["--resolution", "3024x1834"]
+        elif argument != "--always-on-top":
+            arguments.append(argument)
+    arguments += own[cut:]
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    game = subprocess.Popen(["godot", "--embedded", "--remote-debug", "tcp://127.0.0.1:%d" % server.getsockname()[1],
+                             "--wid", "1", "--editor-pid", str(os.getpid())] + arguments)
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, lambda *_: game.terminate())
+    broken = []
+
+    def listen() -> None:
+        connection, _ = server.accept()
+        tail = b""
+        while data := connection.recv(1 << 16):
+            text = tail + data
+            # A script error stops the game in the debugger, where it would wait for ever.
+            if b"debug_enter" in text and not broken:
+                words = re.findall(rb"[ -~]{6,}", text[text.index(b"debug_enter") + 11:])
+                broken.append(words[0].decode() if words else "script error")
+                game.kill()
+            tail = text[-400:]
+
+    threading.Thread(target=listen, daemon=True).start()
+    code = game.wait()
+    if broken:
+        print("SCRIPT ERROR: " + broken[0], file=sys.stderr)
+        return 1
+    return code if code >= 0 else 128 - code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

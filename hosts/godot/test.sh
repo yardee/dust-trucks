@@ -1,6 +1,6 @@
 #!/bin/bash
-# hosts/godot/test.sh   Tests of the Godot shell. Opens seven windows for a few seconds each.
-# WINDOWS=0 leaves out what needs a window.
+# hosts/godot/test.sh   Tests of the Godot shell. Draws without opening a window.
+# WINDOWS=0 leaves out what needs the graphics card, FULL_SCREEN=1 adds a test that does open a window.
 # FULL_SCREEN=1 also switches to the full screen and back, which takes the whole screen for two seconds.
 set -uo pipefail
 repository="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -75,8 +75,7 @@ chmod +x "$out/idle/godot"
 echo old >"$out/none.png"
 check no_picture refuses "no picture was made" env "PATH=$out/idle:$PATH" "$repository/tools/godot_shot.sh" "$out/drive.rec" 1 "$out/none.png"
 if [ "${WINDOWS:-1}" != 0 ]; then
-  # A window that opens behind another one is never drawn.
-  window=(godot --path "$project" --always-on-top --resolution 960x540 --audio-driver Dummy)
+  window=("$repository/tools/godot_unseen" --path "$project" --resolution 960x540 --audio-driver Dummy)
   check first_picture "${window[@]}" --quit-after 3000 --script res://tests/test_loading.gd -- "--settings=$out/tuning.json"
   rm -f "$out/shot.png"
   check shot "$repository/tools/godot_shot.sh" "$out/drive.rec" "$length" "$out/shot.png"

@@ -46,7 +46,7 @@ measure() {  # <drive> <mode> <round>
   [ "$seconds" -le "${LONGEST:-$seconds}" ] || seconds="$LONGEST"
   wait_for_screen
   # shellcheck disable=SC2046
-  if ! godot --path "$project" --maximized --always-on-top --audio-driver Dummy -- "--replay=$out/$1.rec" \
+  if ! "$repository/tools/godot_unseen" --path "$project" --maximized --audio-driver Dummy -- "--replay=$out/$1.rec" \
     "--measure=$seconds" "--csv=$out/$name.csv" --vsync=off $(options_of "$2") >"$out/$name.log" 2>&1; then
     cat "$out/$name.log"
     exit 1
