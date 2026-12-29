@@ -306,6 +306,38 @@ TEST(bogged_wheel_louder_in_mud_band) {
   CHECK(mud_band(bogged(4500, 1, 8, 0.3f, kWetMud)) > mud_band(bogged(4500, 1, 8, 0.02f, kWetMud)) + 2);
 }
 
+TEST(noise_layers_do_not_hiss) {
+  const auto hiss = [](float AudioMix::*layer, const AudioState& state) {
+    AudioMix mix{1, 0, 0, 0, 0, 0, 0};
+    mix.*layer = 1;
+    Synth synth;
+    synth.set_mix(mix);
+    std::vector<float> out;
+    render(synth, state, 3, out);
+    const std::vector<float> x = mono(out);
+    return band_db(x, 2000, 14000) - band_db(x, 60, 2000);
+  };
+  CHECK(hiss(&AudioMix::mud, bogged(5000, 1, 11, 0.36f, kWetMud)) < -16);
+  CHECK(hiss(&AudioMix::tire, driving(5000, 1, 25, kWetMud)) < -16);
+  CHECK(hiss(&AudioMix::tire, driving(5000, 1, 15, kGravel)) < -10);
+  CHECK(hiss(&AudioMix::tire, driving(5000, 1, 25, kSand)) < -8);
+  CHECK(hiss(&AudioMix::wind, driving(5000, 1, 45, kGravel)) < -14);
+}
+
+// Low bass is left out because the ear hardly weighs it.
+TEST(mud_does_not_drown_the_engine) {
+  const auto level = [](float AudioMix::*layer) {
+    AudioMix mix{1, 0, 0, 0, 0, 0, 0};
+    mix.*layer = 1;
+    Synth synth;
+    synth.set_mix(mix);
+    std::vector<float> out;
+    render(synth, bogged(5000, 1, 11, 0.36f, kWetMud), 3, out);
+    return band_db(mono(out), 300, 14000);
+  };
+  CHECK(level(&AudioMix::mud) < level(&AudioMix::engine) + 2);
+}
+
 TEST(events_sound_once) {
   const auto energy = [](const std::vector<float>& x, size_t from, size_t to) {
     double sum = 0;

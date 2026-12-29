@@ -17,10 +17,10 @@ struct RollSound {
   float hz, hz_per_mps, level, lug_depth;
 };
 constexpr RollSound kRoll[] = {
-    {1100, 35, 0.16f, 0.10f},  // sand
+    {520, 14, 0.18f, 0.10f},   // sand
     {330, 5, 0.26f, 0.35f},    // wet mud
     {240, 7, 0.26f, 0.50f},    // firm mud
-    {750, 28, 0.24f, 0.20f},   // gravel
+    {480, 13, 0.27f, 0.25f},   // gravel
 };
 constexpr int kWetMud = 1, kFirmMud = 2, kGravel = 3;
 
@@ -111,7 +111,9 @@ void Synth::control(const AudioState& state) {
   wind_.gust += (wind_.gust_goal - wind_.gust) * share_after(0.25f);
   wind_.gain.aim(0.34f * rush * rush * (1 + wind_.gust) * mix_.wind, share_after(0.08f));
   wind_.hz += (220 + 700 * rush * (1 + 0.5f * wind_.gust) - wind_.hz) * share_after(0.08f);
+  // A band filter alone falls so slowly that white noise still hisses far above its centre.
   for (dsp::Filter& filter : wind_.filter) filter.tune(wind_.hz, 0.6f, rate_);
+  for (dsp::Filter& filter : wind_.dark) filter.tune(1.4f * wind_.hz, 0.7f, rate_);
 
   const float impact = clean(state.impacts, 0, 1);
   if (impact > seen_impact_ + 0.04f) {
@@ -139,7 +141,7 @@ void Synth::control_engine(const AudioState& state) {
   }
   engine_.hz.aim(hz, share_after(0.015f));
   const float soon = share_after(0.03f);
-  engine_.gain.aim(running * std::max(0.35f + 0.65f * revs, 0.55f) * (0.42f + 0.58f * load) * 0.48f * mix_.engine, soon);
+  engine_.gain.aim(running * std::max(0.35f + 0.65f * revs, 0.55f) * (0.42f + 0.58f * load) * 0.52f * mix_.engine, soon);
   // The blow-down of a cylinder keeps its length in time, so slow running gives short separate beats.
   const float gap = 220 / std::max(hz, 30.0f);
   engine_.sharpness.aim(3 + 5 * load + std::min(gap * gap, 14.0f), soon);
@@ -182,6 +184,7 @@ void Synth::control_wheel(int index, const AudioState& state) {
   wheel.roll.aim(sound.level * std::pow(rub, 0.8f) * press * mix_.tire, soon);
   wheel.hz += (sound.hz + sound.hz_per_mps * (speed + 0.5f * slip) - wheel.hz) * soon;
   wheel.roll_filter.tune(wheel.hz, 0.6f, rate_);
+  wheel.roll_dark.tune(1.4f * wheel.hz, 0.7f, rate_);
   // Wheels of slightly different size keep their lugs from beating in step.
   wheel.lug_hz.aim((speed + slip) / (kLugPitch * (1 + 0.03f * static_cast<float>(index))), soon);
   wheel.lug_depth.aim(sound.lug_depth, soon);
@@ -189,10 +192,11 @@ void Synth::control_wheel(int index, const AudioState& state) {
   const float dig = std::min(slip / 8, 1.5f) + 0.35f * std::min(speed / 20, 1.5f);
   const float depth = std::min(sinkage / 0.25f, 1.3f);
   const float churn = mud * std::min(dig, 1.5f) * depth * std::min(press, 1.0f);
-  wheel.churn.aim(1.05f * churn * mix_.mud, soon);
+  wheel.churn.aim(0.6f * churn * mix_.mud, soon);
   wheel.churn_hz += (330 + 12 * slip - wheel.churn_hz) * soon;
   wheel.churn_filter.tune(wheel.churn_hz, 0.8f, rate_);
-  wheel.wet_filter.tune(1500, 0.7f, rate_);
+  wheel.wet_filter.tune(900, 0.7f, rate_);
+  wheel.churn_dark.tune(2.2f * wheel.churn_hz, 0.7f, rate_);
 
   if (chance(26 * churn)) {
     const float hz = rng_.range(130, 420);
@@ -306,10 +310,10 @@ void Synth::add_wheel(int index, float* left, float* right) {
     }
     const float lug = wheel.lug_strength * dsp::hump(wheel.lug_phase, 0.7f, 1.5f);
     const float hiss = rng_.range(-1, 1), depth = wheel.lug_depth.next();
-    const float roll = wheel.roll.next() * (1 - depth + 2 * depth * lug) * wheel.roll_filter.band(hiss);
+    const float roll = wheel.roll.next() * (1 - depth + 2 * depth * lug) * wheel.roll_dark.low(wheel.roll_filter.band(hiss));
     const float slap = lug * hiss;
-    const float churn = wheel.churn.next() * (1.6f * wheel.churn_filter.band(slap + 0.15f * hiss) +
-                                              0.18f * wheel.wet_filter.band(slap));
+    const float churn = wheel.churn.next() * wheel.churn_dark.low(1.6f * wheel.churn_filter.band(slap + 0.15f * hiss) +
+                                                                    0.18f * wheel.wet_filter.band(slap));
     left[i] += to_left * (roll + churn);
     right[i] += to_right * (roll + churn);
   }
@@ -318,8 +322,8 @@ void Synth::add_wheel(int index, float* left, float* right) {
 void Synth::add_wind(float* left, float* right) {
   for (int i = 0; i < kControlSamples; ++i) {
     const float gain = wind_.gain.next(), shared = 0.5f * rng_.range(-1, 1);
-    left[i] += gain * wind_.filter[0].band(shared + 0.8f * rng_.range(-1, 1));
-    right[i] += gain * wind_.filter[1].band(shared + 0.8f * rng_.range(-1, 1));
+    left[i] += gain * wind_.dark[0].low(wind_.filter[0].band(shared + 0.8f * rng_.range(-1, 1)));
+    right[i] += gain * wind_.dark[1].low(wind_.filter[1].band(shared + 0.8f * rng_.range(-1, 1)));
   }
 }
 

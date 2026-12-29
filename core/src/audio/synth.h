@@ -59,13 +59,13 @@ class Synth {
     std::array<float, kMaterials> share{};
     dsp::Smooth roll, churn, lug_hz, lug_depth;
     float hz = 0, churn_hz = 0, lug_phase = 0, lug_strength = 0;
-    dsp::Filter roll_filter, churn_filter, wet_filter;
+    dsp::Filter roll_filter, roll_dark, churn_filter, wet_filter, churn_dark;
     float seen_release = 0;
   };
   struct Wind {
     dsp::Smooth gain;
     float gust = 0, gust_goal = 0, hz = 0;
-    dsp::Filter filter[2];
+    dsp::Filter filter[2], dark[2];
   };
   // A short sound of its own: a tone, filtered noise or both.
   struct Grain {
