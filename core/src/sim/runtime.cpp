@@ -73,7 +73,14 @@ void AudioLink::render(float* stereo, int frames, int rate) {
 
 Runtime::Runtime(const SimConfig& config) : session_(config) { begin_session(); }
 
-Runtime::~Runtime() { stop(); }
+Runtime::~Runtime() {
+  stop();
+  try {
+    session_.stop_recording();
+  } catch (const std::exception&) {
+    // Nobody is left to hear about a full disk.
+  }
+}
 
 void Runtime::begin_session() {
   const Simulation& simulation = session_.simulation();

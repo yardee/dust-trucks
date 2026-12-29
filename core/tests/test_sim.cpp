@@ -626,6 +626,25 @@ TEST(damaged_and_foreign_recordings_are_refused) {
   CHECK(std::string(dt_last_error()).find("other data files") != std::string::npos);
 }
 
+TEST(destroying_a_sim_finishes_its_recording) {
+  const TempDir temp;
+  const std::string path = temp.path("open.rec");
+  uint64_t hash;
+  {
+    const SimPtr sim = create();
+    CHECK(dt_record(sim.get(), path.c_str()) == 1);
+    const dt_input input = pedals(1);
+    dt_set_input(sim.get(), &input);
+    dt_step(sim.get(), 100);
+    hash = dt_state_hash(sim.get());
+  }
+  CHECK(load_recording(path).end == 100);
+  const SimPtr sim = create();
+  CHECK(dt_replay(sim.get(), path.c_str()) == 1);
+  dt_step(sim.get(), 100);
+  CHECK(dt_state_hash(sim.get()) == hash);
+}
+
 TEST(stall_never_catches_up_more_than_0_1_s) {
   constexpr double kTick = 1.0 / 240;
   Pacer pacer(100, kTick);
