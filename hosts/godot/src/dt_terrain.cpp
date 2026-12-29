@@ -17,6 +17,7 @@ using namespace godot;
 namespace {
 
 constexpr double kRadius[] = {15, 30, 60, 120};  // m, the rings of the core
+constexpr double kFresh = 2;                     // m beyond its ring up to which a tile is drawn; the core sends 3 m
 constexpr int kLast = 3;
 constexpr float kSkirt = 0.5f;                   // m
 constexpr int kTilesPerFrame = 64;
@@ -371,7 +372,11 @@ void DtTerrain::draw_tree(const Place &p, const Vector3 &viewer) {
     const Place children[4] = {{p.lod - 1, 2 * p.tx, 2 * p.tz}, {p.lod - 1, 2 * p.tx + 1, 2 * p.tz},
                                {p.lod - 1, 2 * p.tx, 2 * p.tz + 1}, {p.lod - 1, 2 * p.tx + 1, 2 * p.tz + 1}};
     const bool close = nearest(viewer, p.lod, p.tx, p.tz) < kRadius[p.lod - 1];
-    if (!whole || (close && std::all_of(children, children + 4, [this](const Place &c) { return ready(c); }))) {
+    // Beyond its ring a tile is no longer updated and may show the ground as it was long ago.
+    const auto usable = [&](const Place &c) {
+      return nearest(viewer, c.lod, c.tx, c.tz) < kRadius[c.lod] + kFresh && ready(c);
+    };
+    if (!whole || (close && std::all_of(children, children + 4, usable))) {
       for (const Place &c : children) draw_tree(c, viewer);
       return;
     }

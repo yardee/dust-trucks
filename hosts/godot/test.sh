@@ -1,5 +1,5 @@
 #!/bin/bash
-# hosts/godot/test.sh   Tests of the Godot shell. Opens two windows for a few seconds each.
+# hosts/godot/test.sh   Tests of the Godot shell. Opens three windows for a few seconds each.
 # WINDOWS=0 leaves out what needs a window.
 set -uo pipefail
 repository="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -31,7 +31,8 @@ same_hash() {  # <log of a Godot run> <hash without an engine>
 
 clang -std=c11 -Wall -Werror -O2 -arch arm64 -I"$repository/core/include" "$repository/hosts/godot/tests/drive.c" \
   "$build/libdt_core.a" -lc++ -o "$out/drive" || exit 1
-length="$("$out/drive" record "$data" "$out/drive.rec")" || exit 1
+times="$("$out/drive" record "$data" "$out/drive.rec")" || exit 1
+read -r length back_at_start <<<"$times"
 hash_5="$("$out/drive" hash "$data" "$out/drive.rec" 5)" || exit 1
 hash_end="$("$out/drive" hash "$data" "$out/drive.rec" "$length")" || exit 1
 
@@ -44,7 +45,9 @@ if [ "${WINDOWS:-1}" != 0 ]; then
   check shot_hash same_hash "$out/shot.log" "$hash_end"
   check picture test -s "$out/shot.png"
   check holes godot --path "$project" --quit-after 3000 --resolution 960x540 --audio-driver Dummy -- \
-    "--replay=$out/drive.rec" "--seconds=$length" --check=holes "--save=$out/holes.png"
+    "--replay=$out/drive.rec" "--seconds=$length" --check=hole "--save=$out/holes.png"
+  check old_ground godot --path "$project" --quit-after 20000 --resolution 960x540 --audio-driver Dummy -- \
+    "--replay=$out/drive.rec" "--seconds=$back_at_start" --check=old_ground "--save=$out/old_ground"
 fi
 [ $failed -eq 0 ] && echo "all shell tests passed"
 exit $failed

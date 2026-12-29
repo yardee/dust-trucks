@@ -5,7 +5,7 @@
 #   --replay=<file>     plays a recording instead of listening to the keys
 #   --measure=<s>       prints frame times after this long and quits
 #   --shot=<png> --seconds=<s> [--view=<name>]    see shot.gd
-#   --check=holes --replay=<file> --seconds=<s>   see hole_check.gd
+#   --check=hole|old_ground --replay=<file> --seconds=<s>   see tests/<name>_check.gd
 extends Node3D
 
 const WORLD := "test_area"
@@ -51,7 +51,7 @@ func _ready() -> void:
 	if options.has("shot"):
 		_add_tool("res://scripts/shot.gd")
 	elif options.has("check"):
-		_add_tool("res://tests/hole_check.gd")
+		_add_tool("res://tests/%s_check.gd" % options["check"])
 	else:
 		if options.has("measure"):
 			_add_tool("res://scripts/measure.gd")

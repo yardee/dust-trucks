@@ -1,6 +1,7 @@
 /* Makes the recording for the tests of the Godot shell and replays recordings without an engine.
  *
- *   drive record <data folder> <file>             drives into the wet mud and digs itself in, prints the length in seconds
+ *   drive record <data folder> <file>             drives into the wet mud, digs itself in and is put back to the start;
+ *                                                 prints the seconds at which it is dug in and at the end
  *   drive hash <data folder> <file> <seconds>     prints the state hash after that part of the recording
  */
 #include <stdio.h>
@@ -52,8 +53,15 @@ int main(int argc, char** argv) {
     } while (f.speed_kmh > 1 && f.time < 40);
     hold(sim, (dt_input){.throttle = 1}, 1200); /* digs itself in */
     dt_get_frame(sim, &f);
+    const double dug_in = f.time;
+    for (int press = 0; press < 2; ++press) {
+      hold(sim, (dt_input){.reset = 1}, 24);
+      hold(sim, (dt_input){0}, 24);
+    }
+    hold(sim, (dt_input){0}, 240);
+    dt_get_frame(sim, &f);
     if (!dt_record(sim, NULL)) return fail("dt_record");
-    printf("%.4f\n", f.time);
+    printf("%.4f %.4f\n", dug_in, f.time);
   } else {
     if (!dt_replay(sim, argv[3])) return fail("dt_replay");
     dt_step(sim, (int)(atof(argv[4]) * 240 + 0.5));
