@@ -13,6 +13,9 @@ var movers: Array[Rig.Mover] = []    # their nodes are children of the body
 var blurred: Array[Array] = []       # per wheel: the parts that cannot be told apart when it spins fast
 var smeared: Array[Array] = []       # per wheel: what is drawn in their place, see add_blur
 var wheel := {}                      # radius, width, groove and rings (inwards from the tread) in m, lugs, spokes
+var spoke_face: Array = []           # pairs of x outwards and radius that the smeared spokes follow, see outline
+var tread_face: Array = []           # pairs of x outwards and distance inwards from the tread that the smeared lugs follow
+var spoke_look: ShaderMaterial       # null: dark spokes
 var mud: Mesh                        # null: no mud with volume
 
 
@@ -36,10 +39,16 @@ func _blur(side: float, noise: Texture3D) -> Array:
 	var radius: float = wheel["radius"]
 	var h: float = wheel["width"] / 2.0
 	var lean := tan(0.18)
-	var spokes := revolved([[side * (h * 0.42 + 0.085 * lean), 0.045], [side * (h * 0.42 - 0.085 * lean), 0.215]], 48)
-	var top := radius + 0.004
-	var tread := revolved([[-h * 0.99, radius - 0.10], [-h, radius - 0.045], [-h * 0.95, radius - 0.012], [-h * 0.84, top], [h * 0.84, top],
-			[h * 0.95, radius - 0.012], [h, radius - 0.045], [h * 0.99, radius - 0.10]], 96)
+	var face := spoke_face
+	if face.is_empty():
+		face = [[h * 0.42 + 0.085 * lean, 0.045], [h * 0.42 - 0.085 * lean, 0.215]]
+	var half := tread_face.map(func(point: Array) -> Array: return [point[0], radius + 0.004 - point[1]])
+	if half.is_empty():
+		half = [[h * 0.84, radius + 0.004], [h * 0.95, radius - 0.012], [h, radius - 0.045], [h * 0.99, radius - 0.10]]
+	var around := half.map(func(point: Array) -> Array: return [-point[0], point[1]])
+	around.reverse()
+	var spokes := revolved(face.map(func(point: Array) -> Array: return [side * point[0], point[1]]), 48)
+	var tread := revolved(around + half, 96)
 	var out := []
 	for solid: bool in [false, true]:
 		var material := ShaderMaterial.new()
@@ -50,9 +59,47 @@ func _blur(side: float, noise: Texture3D) -> Array:
 		material.set_shader_parameter("count", float(wheel["lugs"] if solid else wheel["spokes"]))
 		material.set_shader_parameter("thick", 0.052 if solid else 0.045)
 		material.set_shader_parameter("color", RUBBER if solid else DARK)
+		if solid and not tread_face.is_empty():
+			material.set_shader_parameter("inner", half[-1][1])
+		if spoke_look and not solid:
+			material.set_shader_parameter("color", (spoke_look.get_shader_parameter("color") as Color).srgb_to_linear())
+			material.set_shader_parameter("metallic", spoke_look.get_shader_parameter("metallic"))
 		var part := instance(tread if solid else spokes, material)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		out.append(part)
+	return out
+
+
+# The outermost of `faces` as [key, height] at `count` places between the least and the greatest key, without those in a
+# straight line. x of a vertex is its key, y its height.
+static func outline(faces: PackedVector2Array, count: int) -> Array:
+	var least := INF
+	var greatest := -INF
+	for point in faces:
+		least = minf(least, point.x)
+		greatest = maxf(greatest, point.x)
+	var step := (greatest - least) / (count - 1)
+	var heights := PackedFloat32Array()
+	heights.resize(count)
+	heights.fill(-INF)
+	for i in faces.size():
+		var a := faces[i]
+		var b := faces[i - 2 if i % 3 == 2 else i + 1]
+		if a.x > b.x:
+			var other := a
+			a = b
+			b = other
+		for k in range(maxi(ceili((a.x - least) / step - 0.001), 0), mini(floori((b.x - least) / step + 0.001), count - 1) + 1):
+			var share := clampf((least + k * step - a.x) / (b.x - a.x), 0, 1) if b.x > a.x else 0.0
+			heights[k] = maxf(heights[k], maxf(a.y, b.y) if b.x == a.x else lerpf(a.y, b.y, share))
+	var out := []
+	for k in count:
+		if is_finite(heights[k]):
+			out.append([least + k * step, heights[k]])
+	for k in range(out.size() - 2, 0, -1):
+		var straight := lerpf(out[k - 1][1], out[k + 1][1], inverse_lerp(out[k - 1][0], out[k + 1][0], out[k][0]))
+		if absf(out[k][1] - straight) < 0.0001:
+			out.remove_at(k)
 	return out
 
 

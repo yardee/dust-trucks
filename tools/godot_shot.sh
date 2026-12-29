@@ -1,5 +1,5 @@
 #!/bin/bash
-# tools/godot_shot.sh <recording> <seconds> <png> [--view=core|side|wheel|rear|front|top|back] [--size=1600x900]
+# tools/godot_shot.sh <recording> <seconds> <png> [--view=core|side|wheel|front_wheel|rear|front|top|back] [--size=1600x900]
 #                    [--truck=model|standin|<folder>]
 # Replays a recording up to a moment in a window that closes by itself, saves the picture and prints the state hash.
 set -euo pipefail

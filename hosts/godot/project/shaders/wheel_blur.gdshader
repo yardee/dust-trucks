@@ -10,8 +10,10 @@ uniform float count = 8.0;   // of equal parts around the axle
 uniform float thick = 0.045; // m, of a part along the turn
 uniform bool solid = false;  // whether there is something close behind the gaps
 uniform vec3 color = vec3(0.03);
+uniform float metallic = 0.0;
 uniform float turned = 1.0;  // rad in one exposure
 uniform float shown = 1.0;
+uniform float inner = 0.0;   // m, radius from which the lugs fade in over the side of the tyre
 uniform float ahead = 0.0;   // rad by which the wheel is ahead of the lugs that the eye believes to follow
 
 varying vec3 at;
@@ -48,8 +50,9 @@ void fragment() {
 	mud.albedo *= mix(DRY_WHEEL, 1.0, dirt.y);
 	vec3 bare = solid ? color * mix(0.35, 1.2, share) : color;
 	ALBEDO = mix(bare, mud.albedo * (solid ? mix(0.40, 1.10, share) : 1.0), mud.cover);
+	METALLIC = metallic * (1.0 - mud.cover);
 	ROUGHNESS = mix(solid ? 0.9 : 0.5, mix(mud.roughness, 0.6, 0.5), mud.cover);
 	// Past the edge of the tyre one looks through the gaps between the lugs.
 	float edge = smoothstep(0.0, 0.35, abs(dot(normalize(NORMAL), VIEW)));
-	ALPHA = shown * (solid ? mix(0.25, 1.0, edge) : share);
+	ALPHA = shown * (solid ? mix(0.25, 1.0, edge) * smoothstep(inner, inner + 0.03, far) : share);
 }

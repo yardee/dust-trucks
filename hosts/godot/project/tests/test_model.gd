@@ -40,6 +40,7 @@ func _initialize() -> void:
 	loads_within_1_5_s()
 	drives()
 	race_truck_is_whole()
+	blur_lies_on_the_wheel()
 	print("test_model: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
 
@@ -375,6 +376,47 @@ func race_truck_is_whole() -> void:
 	expect(riding < SAME, "a rod is %.1f mm from its joint" % (1000 * riding))
 	discard(usual)
 	discard(parts)
+
+
+# What is smeared stands where the lugs and the spokes stood: less than that and the hub or the rim cuts through it, more
+# and the wheel grows when it spins.
+func blur_lies_on_the_wheel() -> void:
+	var parts := load_model(Main.truck_folder("model", data))
+	if parts == null:
+		return
+	parts.add_blur(DtDirt.make_noise())
+	for i in 4:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		for radius: float in [0.10, 0.12, 0.15, 0.18, 0.22]:
+			var above := func(angle: float) -> Vector3: return Vector3(side, radius * cos(angle), radius * sin(angle))
+			lies_on("the spokes of wheel %d at %.2f m" % [i, radius], parts, i, "spokes", 0, above, Vector3(-side, 0, 0))
+		for x: float in [-0.14, -0.12, -0.05, 0.05, 0.12, 0.14]:
+			var above := func(angle: float) -> Vector3: return Vector3(x, cos(angle), sin(angle))
+			lies_on("the lugs of wheel %d at %.2f m" % [i, x], parts, i, "lugs", 1, above, Vector3.ZERO)
+	var metal: ShaderMaterial = parts.blurred[0].filter(func(part: Node) -> bool: return part.name.begins_with("spokes"))[0].get_active_material(0)
+	var smeared: ShaderMaterial = parts.smeared[0][0].material_override
+	expect(smeared.get_shader_parameter("color") == (metal.get_shader_parameter("color") as Color).srgb_to_linear(), "the smeared spokes are %s" % smeared.get_shader_parameter("color"))
+	expect(smeared.get_shader_parameter("metallic") == metal.get_shader_parameter("metallic"), "the smeared spokes are of metal")
+	discard(parts)
+
+
+# Looks from `above` along `down`, or to the axle without one, and compares what is met first all around the wheel.
+func lies_on(what: String, parts: TruckParts, wheel: int, name: String, smeared: int, above: Callable, down: Vector3) -> void:
+	var sharp: MeshInstance3D = parts.blurred[wheel].filter(func(part: Node) -> bool: return part.name.begins_with(name))[0]
+	var sharp_mesh := sharp.mesh.generate_triangle_mesh()
+	var smeared_mesh: TriangleMesh = parts.smeared[wheel][smeared].mesh.generate_triangle_mesh()
+	var nearest := INF
+	var blur := INF
+	for step in 360:
+		var from: Vector3 = above.call(deg_to_rad(step + 0.5))
+		var along := down if down != Vector3.ZERO else -Vector3(0, from.y, from.z)
+		var hit := sharp_mesh.intersect_ray(from, along)
+		if hit:
+			nearest = minf(nearest, from.distance_to(hit["position"]))
+		hit = smeared_mesh.intersect_ray(from, along)
+		if hit:
+			blur = minf(blur, from.distance_to(hit["position"]))
+	expect(nearest < INF and blur < INF and nearest - blur > 0 and nearest - blur < 0.008, "%s: the blur lies %.1f mm above them" % [what, 1000 * (nearest - blur)])
 
 
 func is_model(truck: Truck) -> bool:

@@ -1,5 +1,5 @@
 # Plays a recording up to a moment, saves a picture and prints the state hash.
-#   --view=core (the camera of the game), side, wheel, rear, front, top, back (from ahead of the truck
+#   --view=core (the camera of the game), side, wheel, front_wheel, rear, front, top, back (from ahead of the truck
 #   to the ground behind it)
 extends Node
 
@@ -13,6 +13,7 @@ const CORE := "core"
 const VIEWS := {
 	"side": [Vector3(5.5, 0.9, 0.3), Vector3(0, -0.1, 0)],
 	"wheel": [Vector3(2.7, 0.55, 2.9), Vector3(0.9, -0.3, 1.4)],
+	"front_wheel": [Vector3(-2.75, 0.35, -3.3), Vector3(-0.85, -0.2, -1.5)],
 	"rear": [Vector3(-3.4, 0.9, 4.8), Vector3(0, 0, 0.4)],
 	"back": [Vector3(2.5, 1.6, -9), Vector3(0, -0.6, 6)],
 	"front": [Vector3(-3.4, 0.9, -4.6), Vector3(0, 0, -0.4)],

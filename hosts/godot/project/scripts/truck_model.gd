@@ -20,6 +20,8 @@ const BODY := &"body"
 const WHEELS: Array[StringName] = [&"wheel_fl", &"wheel_fr", &"wheel_rl", &"wheel_rr"]
 const LINKS: Array[StringName] = [&"arm", &"spring", &"slide"]
 const SHORTEST := 0.001  # m
+const ABOVE := 0.003  # m from the lugs and spokes to what is smeared in their place
+const SIDE := 0.12    # m from the tread inwards to where the smeared part ends
 const LOOKS := {
 	"paint": {"color": [0.86, 0.30, 0.04], "roughness": 0.42, "metallic": 0.0, "clearcoat": 1.0},
 	"dark": {"color": [0.03, 0.032, 0.036], "roughness": 0.45, "metallic": 0.2, "clearcoat": 0.6},
@@ -236,9 +238,38 @@ func _take_parts() -> void:
 	for wheel in _parts.wheels:
 		_parts.blurred.append(_meshes(wheel).filter(func(part: MeshInstance3D) -> bool:
 				return part.name.begins_with("lugs") or part.name.begins_with("spokes")))
+	_measure_blur()
 	for part in _meshes(_scene):
 		_warn("%s: %s belongs neither to the body nor to a moving part and is not drawn" % [GLB, part.name])
 	Rig.settle(_parts.movers, _parts.hubs())
+
+
+# From the first wheel, because all four are alike.
+func _measure_blur() -> void:
+	var side := signf(_parts.wheels[0].position.x)
+	var spokes := PackedVector2Array()
+	var lugs := PackedVector2Array()
+	for part: MeshInstance3D in _parts.blurred[0]:
+		var to_wheel := _parts.wheels[0].transform.affine_inverse() * _place(part)
+		for point in part.mesh.get_faces():
+			point = to_wheel * point
+			var radius := Vector2(point.y, point.z).length()
+			if part.name.begins_with("spokes"):
+				spokes.append(Vector2(radius, side * point.x))
+			else:
+				lugs.append(Vector2(absf(point.x), radius))
+		if part.name.begins_with("spokes") and part.get_surface_override_material_count() > 0:
+			_parts.spoke_look = part.get_active_material(0) as ShaderMaterial
+	if not spokes.is_empty():
+		for point: Array in TruckParts.outline(spokes, 12):
+			_parts.spoke_face.append([point[1] + ABOVE, point[0]])
+	if not lugs.is_empty():
+		var tread := TruckParts.outline(lugs, 24)
+		var top: float = tread.map(func(point: Array) -> float: return point[1]).max()
+		for point: Array in tread:
+			_parts.tread_face.append([point[0] + ABOVE, top - point[1]])
+		# Without the way over the side of the tyre the smeared part would end in an edge.
+		_parts.tread_face.append([_parts.wheel["width"] / 2.0, SIDE])
 
 
 func _take_mud(node: Node3D) -> void:
