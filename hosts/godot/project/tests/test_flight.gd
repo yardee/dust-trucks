@@ -1,5 +1,5 @@
 # godot --headless --path hosts/godot/project --script res://tests/test_flight.gd -- <data folder>
-# What the pictures of flying soil are made from: the velocities of the lumps, the dust and the turning wheels.
+# What pictures of a fast drive are made from: turning wheels, dust and flying lumps of soil.
 extends SceneTree
 
 const TICKS := 4
@@ -13,12 +13,32 @@ func _initialize() -> void:
 	var data := OS.get_cmdline_user_args()[0]
 	root.add_child(host)
 	expect(host.open(data, "test_area", "race_truck", 1), "the test area opens " + host.get_last_error())
+	var truck := Node3D.new()
+	truck.set_script(load("res://scripts/truck.gd"))
+	root.add_child(truck)
+	truck.build(host, JSON.parse_string(FileAccess.get_file_as_string(data.path_join("vehicles/race_truck.json"))))
+	wheels(truck)
 	dust()
+	wheels(truck)
 	drive(75, 300)
 	clods()
 	host.close()
 	print("test_flight: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
+
+
+# Only wheels that turn fast are smeared.
+func wheels(truck: Node3D) -> void:
+	step(2)
+	for i in 4:
+		var expected := absf(host.get_speed_kmh()) / 3.6 / 0.46 / 60
+		var slip: float = absf(host.get_wheel_state(i)["slip_speed"]) / 0.46 / 60
+		expect(absf(truck.turned[i] - expected) <= slip + 0.05, "wheel %d turns by %.2f in one exposure, not %.2f" % [i, truck.turned[i], expected])
+		for part: MeshInstance3D in truck._sharp[i]:
+			expect(part.visible == (truck.turned[i] < truck.BLUR_FULL), "the sharp parts of wheel %d" % i)
+		expect(truck._sharp[i].size() == 27 and truck._smeared[i].size() == 2, "wheel %d has both kinds of parts" % i)
+		for part: MeshInstance3D in truck._smeared[i]:
+			expect(part.visible == (truck.turned[i] > truck.BLUR_FROM), "the smeared parts of wheel %d" % i)
 
 
 # The plume must not get thinner the faster the truck is.

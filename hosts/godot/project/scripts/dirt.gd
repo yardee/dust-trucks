@@ -65,8 +65,8 @@ func cover(host: DtHost, body: Node3D, wheels: Array[Node3D], radius: float, wid
 		_treads.append(tread)
 
 
-# After the truck was placed.
-func update() -> void:
+# After the truck was placed. `turned` is how far each wheel turns in one exposure, in radians.
+func update(turned: PackedFloat32Array) -> void:
 	dirt.update(_host)
 	_film.set_shader_parameter("to_body", _body.transform.affine_inverse())
 	for i in _wheels.size():
@@ -74,7 +74,9 @@ func update() -> void:
 		_on_wheels[i].set_shader_parameter("to_wheel", _wheels[i].transform.affine_inverse())
 		_on_wheels[i].set_shader_parameter("dirt", amounts)
 		_on_wheels[i].set_shader_parameter("depth", dirt.get_wheel_depth(i))
+		_on_wheels[i].set_shader_parameter("turned", turned[i])
 		_treads[i].set_shader_parameter("dirt", amounts)
+		_treads[i].set_shader_parameter("turned", turned[i])
 
 
 func _meshes(node: Node) -> Array[MeshInstance3D]:

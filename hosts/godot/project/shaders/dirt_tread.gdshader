@@ -5,11 +5,13 @@ shader_type spatial;
 
 uniform vec4 dirt;      // coat, wetness, dust, share of the tread that is full
 uniform float groove = 0.026;  // m
+uniform float turned = 0.0;    // rad in one exposure
 
 varying vec3 at;
 varying float raised;
 
 float lift(vec3 p) {
+	p = smeared(p, turned);
 	vec4 wide = textureLod(noise_map, p * 1.9, 0.0);
 	vec4 mid = textureLod(noise_map, p * 4.7 + 0.2, 0.0);
 	float lumps = 0.5 * wide.r + 0.3 * mid.r + 0.35 * wide.a;
@@ -33,7 +35,7 @@ void fragment() {
 	if (raised < 0.0) {
 		discard;
 	}
-	Mud mud = mud_on(at, 1.0, dirt.y, dirt.z * 0.6, 0.75);
+	Mud mud = mud_on(smeared(at, turned), 1.0, dirt.y, dirt.z * 0.6, 0.75);
 	ALBEDO = mud.albedo;
 	ROUGHNESS = mud.roughness;
 	NORMAL = bumped(normalize(NORMAL), VERTEX, mud.height * 0.006);

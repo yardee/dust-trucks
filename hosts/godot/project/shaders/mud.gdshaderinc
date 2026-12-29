@@ -43,6 +43,19 @@ Mud mud_on(vec3 at, float amount, float wet, float dust, float up) {
 	return mud;
 }
 
+// Where to look into the noise for a point of a wheel that turns around x by `turned` radians in one exposure. Streaks
+// along the turn at first, then rings, which look the same in every picture.
+vec3 smeared(vec3 at, float turned) {
+	if (turned < 0.05) {
+		return at;
+	}
+	const float GRAIN = 0.17;
+	float keep = GRAIN / (GRAIN + turned - 0.05) * (1.0 - smoothstep(0.35, 0.8, turned));
+	// Without the sign the pattern meets itself on the far side.
+	float angle = abs(atan(at.z, at.y)) * keep;
+	return vec3(at.x, length(at.yz) * vec2(cos(angle), sin(angle)));
+}
+
 // Bends a normal by a height in metres that is only known per pixel.
 vec3 bumped(vec3 normal, vec3 position, float height) {
 	vec3 dx = dFdx(position), dy = dFdy(position);

@@ -3,6 +3,14 @@ extends Node3D
 
 const Dirt := preload("res://scripts/dirt.gd")
 const Spray := preload("res://scripts/spray.gd")
+const BLUR := preload("res://shaders/wheel_blur.gdshader")
+# Parts of a wheel in this group cannot be told apart when it spins fast.
+const BLURRED := "blurred_part"
+const EXPOSURE := 1.0 / 60  # s
+const BLUR_FROM := 0.25     # rad turned in one exposure
+const BLUR_FULL := 0.55
+const LUGS := 22
+const SPOKES := 8
 
 var host: DtHost
 var body: Node3D
@@ -10,6 +18,12 @@ var wheels: Array[Node3D] = []
 var links: Array[Array] = []  # per wheel: node, end on the body, end on the hub (both in the axes of the body)
 var dirt := Dirt.new()
 var spray := Spray.new()
+var turned := PackedFloat32Array([0, 0, 0, 0])  # rad per wheel in one exposure
+
+var _angles := PackedFloat32Array([0, 0, 0, 0])
+var _shown := -1.0
+var _sharp: Array[Array] = []    # per wheel: the parts that blur
+var _smeared: Array[Array] = []  # per wheel: what is drawn in their place
 
 # Whether neighbouring triangles share their normals in what is built next.
 var _round := false
@@ -45,6 +59,11 @@ func build(source: DtHost, vehicle: Dictionary) -> void:
 		links.append(_build_links(side, track - width / 2.0, front if i < 2 else rear, ground + radius))
 	add_child(dirt)
 	dirt.cover(host, body, wheels, radius, width)
+	for i in 4:
+		_sharp.append(wheels[i].get_children().filter(func(part: Node) -> bool: return part.is_in_group(BLURRED)))
+		_smeared.append(_build_blur(radius, width, -1.0 if i % 2 == 0 else 1.0))
+		for part: MeshInstance3D in _smeared[i]:
+			wheels[i].add_child(part)
 	add_child(spray)
 	spray.setup(host, dirt.dirt, dirt.noise)
 	for sun: DirectionalLight3D in get_parent().find_children("*", "DirectionalLight3D", true, false):
@@ -62,8 +81,30 @@ func _update() -> void:
 		var hub := to_body * wheel.origin
 		for link: Array in links[i]:
 			_stretch(link[0], link[1], hub + link[2])
-	dirt.update()
+	_blur_wheels()
+	dirt.update(turned)
 	spray.update()
+
+
+# A picture shows a moment. The eye expects what turns by many degrees meanwhile to be smeared, and without that the
+# spokes seem to stand still or to turn backwards.
+func _blur_wheels() -> void:
+	var now := host.get_time()
+	var passed := now - _shown
+	_shown = now
+	for i in 4:
+		var angle: float = host.get_wheel_state(i)["spin_angle"]
+		if passed > 0:
+			turned[i] = absf(angle_difference(_angles[i], angle)) / passed * EXPOSURE if passed < 0.05 else 0.0
+			_angles[i] = angle
+		for part: MeshInstance3D in _sharp[i]:
+			part.visible = turned[i] < BLUR_FULL
+		for part: MeshInstance3D in _smeared[i]:
+			part.visible = turned[i] > BLUR_FROM
+			var material := part.material_override as ShaderMaterial
+			material.set_shader_parameter("turned", turned[i])
+			material.set_shader_parameter("shown", smoothstep(BLUR_FROM, BLUR_FULL, turned[i]))
+			material.set_shader_parameter("dirt", dirt.dirt.get_wheel_dirt(i))
 
 
 # Links are unit long along Y.
@@ -91,6 +132,30 @@ func _build_links(side: float, inside: float, axle: float, height: float) -> Arr
 	return out
 
 
+# The spokes as a cone and the lugs as a ring, see wheel_blur.gdshader.
+func _build_blur(radius: float, width: float, side: float) -> Array:
+	var h := width / 2.0
+	var lean := tan(0.18)
+	var spokes := _revolved([[side * (h * 0.42 + 0.085 * lean), 0.045], [side * (h * 0.42 - 0.085 * lean), 0.215]], 48)
+	var top := radius + 0.004
+	var tread := _revolved([[-h * 0.99, radius - 0.10], [-h, radius - 0.045], [-h * 0.95, radius - 0.012], [-h * 0.84, top], [h * 0.84, top],
+			[h * 0.95, radius - 0.012], [h, radius - 0.045], [h * 0.99, radius - 0.10]], 96)
+	var out := []
+	for solid: bool in [false, true]:
+		var material := ShaderMaterial.new()
+		material.shader = BLUR
+		material.render_priority = 1
+		material.set_shader_parameter("noise_map", dirt.noise)
+		material.set_shader_parameter("solid", solid)
+		material.set_shader_parameter("count", float(LUGS if solid else SPOKES))
+		material.set_shader_parameter("thick", 0.052 if solid else 0.045)
+		material.set_shader_parameter("color", (_rubber if solid else _frame).albedo_color)
+		var part := _mesh(tread if solid else spokes, material)
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		out.append(part)
+	return out
+
+
 func _build_wheel(radius: float, width: float, side: float) -> Node3D:
 	var node := Node3D.new()
 	var h := width / 2.0
@@ -99,7 +164,9 @@ func _build_wheel(radius: float, width: float, side: float) -> Node3D:
 	node.add_child(_mesh(_revolved([[-h * 0.78, 0.235], [-h * 0.94, 0.27], [-h * 1.01, 0.32], [-h, carcass - 0.07], [-h * 0.94, carcass - 0.03],
 			[-h * 0.80, carcass - 0.008], [0, carcass], [h * 0.80, carcass - 0.008], [h * 0.94, carcass - 0.03], [h, carcass - 0.07],
 			[h * 1.01, 0.32], [h * 0.94, 0.27], [h * 0.78, 0.235]], 64), _rubber))
-	node.add_child(_mesh(_lugs(radius, width), _rubber))
+	var lugs := _mesh(_lugs(radius, width), _rubber)
+	lugs.add_to_group(BLURRED)
+	node.add_child(lugs)
 	var out := side
 	node.add_child(_mesh(_revolved([[-h * 0.8, 0.2], [-h * 0.8, 0.245], [-h * 0.6, 0.225], [h * 0.6, 0.225], [h * 0.8, 0.245],
 			[h * 0.8, 0.2]], 48), _frame))
@@ -108,11 +175,13 @@ func _build_wheel(radius: float, width: float, side: float) -> Node3D:
 	for i in 18:
 		var bolt := _box(Vector3(0.012, 0.013, 0.013), _metal)
 		bolt.position = Basis(Vector3.RIGHT, TAU * i / 18.0) * Vector3(out * h * 0.88, 0.225, 0)
+		bolt.add_to_group(BLURRED)
 		node.add_child(bolt)
-	for i in 8:
+	for i in SPOKES:
 		var spoke := _box(Vector3(0.03, 0.17, 0.045), _frame)
-		spoke.basis = Basis(Vector3.RIGHT, TAU * i / 8.0) * Basis(Vector3.BACK, out * 0.18)
-		spoke.position = Basis(Vector3.RIGHT, TAU * i / 8.0) * Vector3(out * h * 0.42, 0.13, 0)
+		spoke.basis = Basis(Vector3.RIGHT, TAU * i / SPOKES) * Basis(Vector3.BACK, out * 0.18)
+		spoke.position = Basis(Vector3.RIGHT, TAU * i / SPOKES) * Vector3(out * h * 0.42, 0.13, 0)
+		spoke.add_to_group(BLURRED)
 		node.add_child(spoke)
 	node.add_child(_mesh(_revolved([[out * h * 0.20, 0.0], [out * h * 0.20, 0.075], [out * h * 0.55, 0.070], [out * h * 0.66, 0.045],
 			[out * h * 0.68, 0.0]], 24), _metal))
@@ -325,7 +394,7 @@ func _shell(sections: Array, material: Material) -> void:
 func _lugs(radius: float, width: float) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count := 22
+	var count := LUGS
 	for i in count:
 		for side: float in [-1.0, 1.0]:
 			var turn := Basis(Vector3.RIGHT, TAU * (i + (0.25 if side > 0 else -0.25)) / count)

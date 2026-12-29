@@ -39,8 +39,8 @@ func _cloud(shader: Shader, most: int, noise: ImageTexture3D) -> MultiMesh:
 	material.shader = shader
 	material.set_shader_parameter("noise_map", noise)
 	_materials.append(material)
-	# After the dirt on the truck, which is see-through as well.
-	material.render_priority = 1
+	# After the dirt on the truck and its blurred wheels, which are see-through as well.
+	material.render_priority = 2
 	var pieces := MultiMesh.new()
 	pieces.transform_format = MultiMesh.TRANSFORM_3D
 	pieces.use_colors = true

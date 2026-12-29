@@ -188,6 +188,7 @@ void DtHost::_bind_methods() {
   ClassDB::bind_method(D_METHOD("get_rocks"), &DtHost::get_rocks);
   ClassDB::bind_method(D_METHOD("get_spray"), &DtHost::get_spray);
   ClassDB::bind_method(D_METHOD("get_tunables"), &DtHost::get_tunables);
+  ClassDB::bind_method(D_METHOD("get_time"), &DtHost::get_time);
   ClassDB::bind_method(D_METHOD("get_tick"), &DtHost::get_tick);
   ClassDB::bind_method(D_METHOD("get_body"), &DtHost::get_body);
   ClassDB::bind_method(D_METHOD("get_velocity"), &DtHost::get_velocity);

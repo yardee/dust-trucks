@@ -41,6 +41,7 @@ class DtHost : public godot::Node {
   godot::TypedArray<godot::Dictionary> get_spray() const;       // pos, vel, amount, size, kind
   godot::TypedArray<godot::Dictionary> get_tunables() const;    // id, group, value, min, max
 
+  double get_time() const { return frame_.time; }               // s
   int64_t get_tick() const { return static_cast<int64_t>(frame_.tick); }
   godot::Transform3D get_body() const;
   godot::Vector3 get_velocity() const;
