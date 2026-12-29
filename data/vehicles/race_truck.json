@@ -1,5 +1,6 @@
 {
   "name": "race_truck",
+  "engine_sound": "v12_petrol",
   "mass_kg": 2000,
   "width_m": 2.3,
   "wheelbase_m": 2.95,

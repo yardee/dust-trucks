@@ -18,7 +18,6 @@ constexpr uint64_t kSecondPress = 3 * Simulation::kRate;
 constexpr float kFullSuction = 1500;      // N, released with the loudest sound
 constexpr float kWet = 0.2f;              // moisture above which soil sprays as mud
 constexpr float kSpraySmoothing = 0.03f;  // s
-constexpr const char* kDefaultEngine = "v12_petrol";
 
 std::string materials_path(const SimConfig& c) { return c.data_dir + "/materials.json"; }
 std::string world_path(const SimConfig& c) { return c.data_dir + "/worlds/" + c.world + ".json"; }
@@ -47,11 +46,10 @@ VehicleParams vehicle_params(const SimConfig& config, const Materials& materials
 EngineSound engine_of(const SimConfig& config) {
   const Json vehicle = load_json_file(vehicle_path(config));
   vehicle["name"].string();
-  const std::string name = vehicle.has("engine_sound") ? vehicle["engine_sound"].string() : kDefaultEngine;
+  const std::string name = vehicle["engine_sound"].string();
   try {
     return load_engine_sound(config.data_dir + "/engine_sounds.json", name);
   } catch (const std::runtime_error& e) {
-    if (!vehicle.has("engine_sound")) throw;
     throw std::runtime_error(vehicle_path(config) + ": engine_sound: " + e.what());
   }
 }

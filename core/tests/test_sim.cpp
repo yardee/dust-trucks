@@ -463,7 +463,7 @@ TEST(every_key_of_the_data_files_is_checked) {
   CHECK(names(error_with(world, "\"run_up_m\": 150", "\"run_up_m\": 900"), world, "run_up_m"));
   CHECK(names(error_with(world, "\"width_m\": 240", "\"width_m\": 100"), world, "width_m"));
   CHECK(names(error_with("materials.json", "firm_mud", "other_mud"), "materials.json", "materials[2].name"));
-  CHECK(names(error_with("vehicles/race_truck.json", "\"name\"", "\"engine_sound\": \"kazoo\", \"name\""), "race_truck.json",
+  CHECK(names(error_with("vehicles/race_truck.json", "v12_petrol", "kazoo"), "race_truck.json",
               "engine_sound"));
 }
 
