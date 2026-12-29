@@ -46,7 +46,9 @@ void fragment() {
 	if (round_ <= 0.0 || tint.a < 0.002) {
 		discard;
 	}
-	vec4 wide = texture(noise_map, vec3(p * 0.21, piece.x * 9.0 + piece.z * 0.12));
+	// Bent, or the cells of the noise would show as boxes.
+	vec2 curl = p + 0.22 * sin(p.yx * 4.3 + piece.x * vec2(37.0, 53.0));
+	vec4 wide = texture(noise_map, vec3(curl * 0.33 + piece.x * vec2(5.0, 3.0), piece.x * 9.0 + piece.z * 0.12));
 	// Billows with an edge and shaded hollows, or the plume would be a flat fog.
 	float dense = 0.95 * wide.r + 0.30 * wide.b + 0.85 * round_ - 0.35 - 0.25 * piece.z;
 	float body = smoothstep(0.42, 0.88, dense);
