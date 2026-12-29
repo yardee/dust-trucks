@@ -1,0 +1,16 @@
+{
+  "name": "test_area",
+  "base_material": "gravel",
+  "straight_m": 600,
+  "run_up_m": 150,
+  "field": {
+    "width_m": 30,
+    "length_m": 200,
+    "zones": [
+      { "kind": "wet_mud", "length_m": 60, "depth_m": 0.5 },
+      { "kind": "firm_mud", "length_m": 45 },
+      { "kind": "sand", "length_m": 45 },
+      { "kind": "rocks", "length_m": 50, "count": 40, "min_size_m": 0.1, "max_size_m": 0.6 }
+    ]
+  }
+}

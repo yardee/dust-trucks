@@ -1,0 +1,32 @@
+{
+  "materials": [
+    {
+      "name": "sand",
+      "k_kn": 1500, "n": 1.1,
+      "cohesion_kpa": 1, "friction_deg": 30, "shear_k_m": 0.025,
+      "density_kg_m3": 1600, "repose_deg": 34,
+      "yield_pa": 0, "viscosity_pa_s": 0
+    },
+    {
+      "name": "wet_mud",
+      "k_kn": 90, "n": 0.8,
+      "cohesion_kpa": 3, "friction_deg": 6, "shear_k_m": 0.05,
+      "density_kg_m3": 1700, "repose_deg": 8,
+      "yield_pa": 150, "viscosity_pa_s": 60
+    },
+    {
+      "name": "firm_mud",
+      "k_kn": 250, "n": 0.6,
+      "cohesion_kpa": 12, "friction_deg": 16, "shear_k_m": 0.03,
+      "density_kg_m3": 1750, "repose_deg": 60,
+      "yield_pa": 4000, "viscosity_pa_s": 2000
+    },
+    {
+      "name": "gravel",
+      "k_kn": 8000, "n": 1.0,
+      "cohesion_kpa": 1, "friction_deg": 36, "shear_k_m": 0.015,
+      "density_kg_m3": 1900, "repose_deg": 38,
+      "yield_pa": 0, "viscosity_pa_s": 0
+    }
+  ]
+}

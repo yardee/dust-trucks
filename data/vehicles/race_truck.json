@@ -1,0 +1,16 @@
+{
+  "name": "race_truck",
+  "mass_kg": 2000,
+  "width_m": 2.3,
+  "wheelbase_m": 2.95,
+  "center_of_mass_height_m": 0.65,
+  "clearance_m": 0.40,
+  "suspension": { "travel_m": 0.35 },
+  "wheel": { "diameter_m": 0.92, "width_m": 0.32, "mass_kg": 65, "pressure_bar": 1.5 },
+  "drivetrain": {
+    "power_kw": 290,
+    "top_speed_kmh": 170,
+    "lockable_differentials": true,
+    "low_range": true
+  }
+}
