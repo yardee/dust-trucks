@@ -3,7 +3,8 @@
 extends Node
 
 const TICKS_PER_FRAME := 4
-# Effects that need history, such as particles, get this many pictures before the one that is saved.
+# Effects that need history, such as particles, get this many pictures before the one that is saved. The dirt on the
+# truck needs more: --lead=<s> sets the time shown before.
 const LEAD_FRAMES := 90
 # Position of the camera and the point it looks at, in the axes of the truck without its tilt.
 const VIEWS := {
@@ -24,7 +25,8 @@ func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var host: DtHost = main.host
 	var ticks := roundi(float(main.options.get("seconds", "0")) * 240)
-	var lead := mini(LEAD_FRAMES, ticks / TICKS_PER_FRAME)
+	var wanted := roundi(float(main.options.get("lead", "0")) * 240 / TICKS_PER_FRAME)
+	var lead := mini(maxi(LEAD_FRAMES, wanted), ticks / TICKS_PER_FRAME)
 	host.step(ticks - lead * TICKS_PER_FRAME)
 	for i in lead:
 		host.step(TICKS_PER_FRAME)
