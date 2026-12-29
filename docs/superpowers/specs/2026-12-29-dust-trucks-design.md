@@ -68,8 +68,8 @@ Rozdíly mezi auty musí plynout z jejich parametrů a jednoho společného mode
 - Referenční nastavení pro měření: displej pevně na 60 Hz, zapnutá synchronizace, napájení ze sítě. Zkušební plocha ukáže, jestli je obraz stejně plynulý i bez přepnutí displeje.
 - Vývoj vede AI agent přes soubory a příkazovou řádku. Zadavatel hraje a hodnotí pocit z jízdy.
 - K sestavení stačí nainstalované Command Line Tools. Doplní se Godot 4.8 (66 MB) a SCons, Blender (360 MB) až pro krok 2. Potřebný Python 3.13 už je nainstalovaný.
-- Hra je jen pro osobní použití a nebude se šířit. **[zadání]**
-- Nic se nekupuje. Modely, textury a zvuky jsou zdarma pro osobní použití, nebo se vytvoří. **[zadání]**
+- Hra je nekomerční. Zdrojový kód je veřejný pod licencí MIT, převzaté modely a textury si nechávají vlastní licenci a jejich autoři jsou uvedení v `THIRD_PARTY.md`. **[zadání]**
+- Nic se nekupuje. Modely, textury a zvuky jsou zdarma s licencí, která dovoluje nekomerční sdílení, nebo se vytvoří. **[zadání]**
 - Ovládání: začíná se na klávesnici, druhý je ovladač PS5 (DualSense). **[zadání]** Na klávesnici se plyn a řízení dávkují postupně, aby šlo jemně přidat. Vibrace mají dvě úrovně síly a žádná důležitá informace není jen v nich. S proměnlivým odporem spouští na Macu se nepočítá, dokud se neověří. **[návrh]**
 
 ## 5. Zvažované cesty
