@@ -228,16 +228,20 @@ void DtSpray::raise_dust(Step &step, const dt_spray &emitter, size_t source, int
   // By the way driven, or the plume would get thinner the faster the truck is. What a wheel on the spot digs up comes on
   // top. The front wheels hide behind the body.
   const float slip = std::abs(step.frame.wheel[wheel].slip_speed);
-  const float per_meter = (wheel < 2 ? 0.8f : 3.2f) * std::sqrt(saturate(strength / 9));
+  const float per_meter = (wheel < 2 ? 0.8f : 5.5f) * std::sqrt(saturate(strength / 9));
   const float full = 0.35f + 0.65f * saturate(step.speed / 22);
   for (int n = count_of(owed[0], std::min(per_meter * (step.speed + 0.3f * slip), 110.0f), step.dt); n > 0; --n) {
     Piece p;
     p.birth = static_cast<float>(time_) - step.dt * random();
     p.position = at - step.velocity * (static_cast<float>(time_) - p.birth) + around(emitter.size) + Vector3(0, 0.15f, 0);
+    if (wheel >= 2 && random() < 0.6f) {
+      // The air closes behind the tail and pulls the dust of both sides together.
+      p.position += step.body.basis.xform(Vector3((wheel % 2 ? -1.0f : 1.0f) * between(0.3f, 1.3f), between(0, 0.35f), between(0.2f, 1.1f)));
+    }
     // The wake drags the dust along and lifts it.
     p.velocity = step.velocity * between(0.15f, 0.5f) + (thrown - step.velocity) * between(0.02f, 0.15f) + around(1 + 0.10f * step.speed);
     p.velocity.y = between(0.6f, 1.6f + 0.17f * step.speed);
-    p.size = between(0.32f, 0.55f) * (0.6f + 0.4f * full);
+    p.size = between(0.34f, 0.60f) * (0.6f + 0.4f * full);
     p.drag = between(1.4f, 2.6f);
     p.death = p.birth + between(1.2f, 2.8f);
     p.seed = random();
