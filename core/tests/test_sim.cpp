@@ -796,6 +796,36 @@ TEST(clods_keep_to_their_limit_and_lose_nothing) {
   }
 }
 
+TEST(wheels_that_spin_in_their_holes_go_on_throwing_mud) {
+  const SimPtr sim = create();
+  // At 50 km/h into the mud, a stop and full throttle.
+  const auto drive = [&](const dt_input& input, auto&& done) {
+    for (int i = 0; i < 240 * 30 && !done(frame_of(sim.get())); i += 4) {
+      dt_input now = input;
+      if (std::abs(frame_of(sim.get()).velocity.z) > 13.9f) now.throttle = 0;
+      dt_set_input(sim.get(), &now);
+      dt_step(sim.get(), 4);
+    }
+  };
+  drive(pedals(0.7f), [](const dt_frame& f) { return f.body.pos.z < 75; });
+  drive(pedals(0, 0, 1), [](const dt_frame& f) { return std::abs(f.velocity.z) < 0.3f; });
+  const double stopped = frame_of(sim.get()).time;
+  drive(pedals(1), [&](const dt_frame& f) { return f.time > stopped + 9; });
+  const dt_frame f = frame_of(sim.get());
+  dt_spray spray[12];
+  const int count = dt_get_spray(sim.get(), spray, 12);
+  for (int w = 0; w < 4; ++w) {
+    float flow = 0;
+    for (int i = 0; i < count; ++i) {
+      const double dx = spray[i].pos.x - f.wheel[w].pose.pos.x, dz = spray[i].pos.z - f.wheel[w].pose.pos.z;
+      if (spray[i].kind == DT_SPRAY_MUD && std::hypot(dx, dz) < 1) flow += spray[i].amount;
+    }
+    std::printf("  wheel %d slips by %.1f m/s, %.2f m deep: %.1f kg/s\n", w, f.wheel[w].slip_speed, f.wheel[w].sinkage, flow);
+    CHECK(f.wheel[w].slip_speed > 5 && f.wheel[w].sinkage > 0.15f);
+    CHECK(flow > 8);
+  }
+}
+
 TEST(frame_interpolates_between_ticks) {
   dt_frame a{}, b{};
   a.time = 1;

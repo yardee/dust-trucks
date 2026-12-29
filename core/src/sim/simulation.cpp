@@ -16,6 +16,7 @@ namespace {
 constexpr double kFarthest = 20000;       // m from the origin, beyond it a float cannot place a wheel on the grid
 constexpr uint64_t kSecondPress = 3 * Simulation::kRate;
 constexpr float kFullSuction = 1500;      // N, released with the loudest sound
+constexpr float kStirred = 1.6f;          // kg/s of mud per m/s of slip in a hole, for the picture only
 constexpr float kWet = 0.2f;              // moisture above which soil sprays as mud
 constexpr float kSpraySmoothing = 0.03f;  // s
 
@@ -224,6 +225,12 @@ void Simulation::update_effects() {
         e.velocity = wheel.velocity * 0.3 + Vec3{0, 0.05 * speed, 0};
         e.kind = DT_SPRAY_DUST;
         e.size = 0.5f * width;
+      }
+      if (k == 0 && !dry && wheel.contact && e.kind == DT_SPRAY_MUD) {
+        // A wheel that has dug down to the firm base flings about what keeps running back into its hole.
+        const float stirred = kStirred * std::min(wheel.tire.slip_speed, 14.0f) * saturate(wheel.tire.sinkage / 0.2f - 0.5f);
+        if (!(t.kg > 0)) e.position += e.carrier * static_cast<double>(kDt);
+        flow = std::max(flow, stirred);
       }
       if (k == 0 && wheel.contact && dry) {
         // Rolling alone raises dust, more the faster and the heavier.
