@@ -3,7 +3,9 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
+#include "base/json.h"
 #include "dt/dt_api.h"
 
 namespace fs = std::filesystem;
@@ -72,4 +74,30 @@ TEST(create_with_shipped_data_succeeds) {
   CHECK(frame.tick == 24);
   CHECK_NEAR(frame.time, 0.1, 1e-9);
   dt_destroy(sim);
+}
+
+TEST(material_constants_match_the_shipped_table) {
+  const dt::Json file = dt::load_json_file(DT_DATA_DIR "/materials.json");
+  const dt::Json& materials = file["materials"];
+  if (!CHECK(materials.size() == DT_MATERIAL_COUNT)) return;
+  CHECK(materials[DT_MATERIAL_SAND]["name"].string() == "sand");
+  CHECK(materials[DT_MATERIAL_WET_MUD]["name"].string() == "wet_mud");
+  CHECK(materials[DT_MATERIAL_FIRM_MUD]["name"].string() == "firm_mud");
+  CHECK(materials[DT_MATERIAL_GRAVEL]["name"].string() == "gravel");
+}
+
+TEST(errors_belong_to_the_thread_that_made_them) {
+  CHECK(dt_create(nullptr) == nullptr);
+  const std::string own = dt_last_error();
+  CHECK(!own.empty());
+  std::string at_start, after;
+  std::thread([&] {
+    at_start = dt_last_error();
+    const dt_config config{"/no/such/dir", "test_area", "race_truck", 1};
+    CHECK(dt_create(&config) == nullptr);
+    after = dt_last_error();
+  }).join();
+  CHECK(at_start.empty());
+  CHECK(after != own);
+  CHECK(dt_last_error() == own);
 }
