@@ -46,6 +46,7 @@ func _ready() -> void:
 	_place_rocks()
 	var area := _read_json(data.path_join("worlds/%s.json" % WORLD))
 	terrain.setup(host, Vector2(area["width_m"], area["length_m"]))
+	_remember_ground()
 	show_frame()
 
 	if options.has("shot"):
@@ -115,6 +116,19 @@ func _place_rocks() -> void:
 	mesh.instance_count = rocks.size()
 	for i in rocks.size():
 		mesh.set_instance_transform(i, rocks[i])
+
+
+# The shaders fray the borders of the materials and need to know them as they were at the start.
+func _remember_ground() -> void:
+	var far_material := terrain.far_material as ShaderMaterial
+	var map := RenderingServer.texture_2d_get(far_material.get_shader_parameter("far_surfaces"))
+	if map == null or map.is_empty():
+		return
+	map.clear_mipmaps()
+	terrain.set_look("untouched", ImageTexture.create_from_image(map))
+	terrain.set_look("map_origin", far_material.get_shader_parameter("map_origin"))
+	terrain.set_look("map_cell", float(far_material.get_shader_parameter("tile_size"))
+			/ int(far_material.get_shader_parameter("tile_cells")))
 
 
 func _add_tool(path: String) -> void:
