@@ -2,7 +2,7 @@ The race truck: truck.glb and rig.json
 
 This work is based on "Trophy Truck Chassis W Body"
 (https://sketchfab.com/3d-models/trophy-truck-chassis-w-body-924b4106827c42058262fd144a0c8e00)
-by UnforgettableName (https://sketchfab.com/austinchasejez23)
+by ✮𝖀𝖓𝖋𝖔𝖗𝖌𝖊𝖙𝖙𝖆𝖇𝖑𝖊 𝕹𝖆𝖒𝖊✮ (https://sketchfab.com/austinchasejez23)
 licensed under CC-BY-NC-4.0 (https://creativecommons.org/licenses/by-nc/4.0/).
 
 The modified model is under the same licence: Creative Commons Attribution-NonCommercial 4.0 International. You may share
