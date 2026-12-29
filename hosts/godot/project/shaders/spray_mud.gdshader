@@ -5,6 +5,7 @@ render_mode skip_vertex_transform, blend_mix, depth_draw_never, cull_disabled, u
 #include "flight.gdshaderinc"
 
 uniform sampler2D torn_mud : filter_linear_mipmap, repeat_disable;
+uniform float pixel = 0.000655;  // rad that one pixel covers
 uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable;
 
 varying flat vec4 tint;
@@ -52,7 +53,7 @@ void vertex() {
 		gone = 0.10 + 0.55 * f.share;
 	} else {
 		// A drop thinner than a pixel is a pixel that is partly covered.
-		width = max(width, away * 0.0006);
+		width = max(width, 0.9 * pixel * away);
 		opacity = min(grown * grown / (width * width) * 1.4, 1.0) * smoothstep(1.6, 3.8, away);
 		length_ = width * 1.15 + min(speed * mix(0.0016, 0.0012, water), grown * mix(2.2, 1.6, water));
 	}

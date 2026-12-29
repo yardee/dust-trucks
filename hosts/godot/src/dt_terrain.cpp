@@ -231,6 +231,7 @@ void DtTerrain::set_look(const StringName &parameter, const Variant &value) {
 
 void DtTerrain::update(DtHost *host, const Vector3 &viewer) {
   if (host == nullptr || !far_instance_.is_valid()) return;
+  teleported_ = 0;
   receive(host, viewer, ground_distance(viewer, viewer_) > kJump);
   upload_slots();
   upload_far();
@@ -404,6 +405,12 @@ void DtTerrain::draw(const Place &p) {
                                                      Vector3(p.tx * size, 0, p.tz * size)));
   rs->instance_set_custom_aabb(s.instance,
                                AABB(Vector3(0, s.low - kSkirt, 0), Vector3(kCells, s.high - s.low + kSkirt, kCells)));
+  if (!s.shown || s.drawn_tx != p.tx || s.drawn_tz != p.tz) {
+    rs->instance_teleport(s.instance);
+    ++teleported_;
+  }
+  s.drawn_tx = p.tx;
+  s.drawn_tz = p.tz;
   if (!s.shown) rs->instance_set_visible(s.instance, true);
   s.shown = true;
   s.wanted = selection_;
@@ -436,6 +443,7 @@ void DtTerrain::_bind_methods() {
   ClassDB::bind_method(D_METHOD("update", "host", "viewer"), &DtTerrain::update);
   ClassDB::bind_method(D_METHOD("set_look", "parameter", "value"), &DtTerrain::set_look);
   ClassDB::bind_method(D_METHOD("get_drawn_tiles"), &DtTerrain::get_drawn_tiles);
+  ClassDB::bind_method(D_METHOD("get_teleported"), &DtTerrain::get_teleported);
   ClassDB::bind_method(D_METHOD("get_received_tiles"), &DtTerrain::get_received_tiles);
   ClassDB::bind_method(D_METHOD("set_tile_material", "material"), &DtTerrain::set_tile_material);
   ClassDB::bind_method(D_METHOD("get_tile_material"), &DtTerrain::get_tile_material);
