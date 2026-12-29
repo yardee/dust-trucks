@@ -6,3 +6,4 @@ build/
 *.dylib
 .sconsign.dblite
 third_party/
+__pycache__/

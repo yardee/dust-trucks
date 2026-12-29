@@ -43,7 +43,7 @@ void DtRubble::update(DtHost *host) {
   time_ = frame.time;
 
   const Vector3 across = to_godot(frame.body).basis.get_column(0);
-  bool changed = false;
+  bool changed = growing_;
   for (size_t i = 0; i < 2; ++i) {
     // The rear wheels follow in the ruts of the front ones and would flatten what those leave.
     const dt_wheel &wheel = frame.wheel[2 + i];
@@ -102,11 +102,19 @@ void DtRubble::drop(DtHost *host, const Vector3 &hub, const Vector3 &across, uin
 
 void DtRubble::show() {
   const Ref<MultiMesh> mesh = get_multimesh();
-  buffer_.resize(mesh->get_instance_count() * kFloats);
+  if (buffer_.size() != mesh->get_instance_count() * kFloats) {
+    buffer_.resize(mesh->get_instance_count() * kFloats);
+    buffer_.fill(0);
+  }
   float *to = buffer_.ptrw();
   AABB box(Vector3(lumps_[0].x, lumps_[0].ground, lumps_[0].z), Vector3());
-  for (const Lump &lump : lumps_) {
-    const Basis b = Basis(Vector3(0, 1, 0), lump.turn).scaled(Vector3(1, 0.75f, 1) * lump.radius);
+  growing_ = false;
+  for (Lump &lump : lumps_) {
+    // The engine takes the motion from what the place held in the picture before.
+    const float size = lump.fresh ? 0 : lump.radius;
+    growing_ = growing_ || lump.fresh;
+    lump.fresh = false;
+    const Basis b = Basis(Vector3(0, 1, 0), lump.turn).scaled(Vector3(1, 0.75f, 1) * size);
     const Vector3 at(lump.x, lump.ground + 0.2f * lump.radius, lump.z);
     for (int row = 0; row < 3; ++row) {
       for (int column = 0; column < 3; ++column) *to++ = b[row][column];

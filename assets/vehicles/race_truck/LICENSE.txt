@@ -1,0 +1,30 @@
+The race truck: truck.glb and rig.json
+
+This work is based on "Trophy Truck Chassis W Body"
+(https://sketchfab.com/3d-models/trophy-truck-chassis-w-body-924b4106827c42058262fd144a0c8e00)
+by UnforgettableName (https://sketchfab.com/austinchasejez23)
+licensed under CC-BY-NC-4.0 (https://creativecommons.org/licenses/by-nc/4.0/).
+
+The modified model is under the same licence: Creative Commons Attribution-NonCommercial 4.0 International. You may share
+and change it if you name the author, link the licence, say what you changed, and do not use it commercially. It comes
+without any warranty. The author does not endorse this project. The code of this project has its own licence.
+
+What was changed (tools/truck/make_truck.sh makes every change again from the original archive):
+
+- turned to the axes of this project, scaled to metres, fitted to the track and the wheelbase of the simulation
+- double vertices merged, normals computed anew, thin panels given a thickness, open or reversed surfaces closed or
+  turned
+- split into a body, four wheels and 42 moving parts with their origins in the joints; the left half built and
+  mirrored to the right
+- wheels scaled to 0.92 x 0.32 m, spokes and bolts separated from the rim, undersides of the tread closed
+- front uprights slimmed and shortened, a plain brake housing and plain brake discs added in place of the original
+  discs
+- dampers separated into tube and rod with longer hidden rods, springs fitted between their seats
+- rear axle moved by a few centimetres, anti-roll bar separated into links and levers
+- fenders and bedsides drawn outwards by up to 18 cm so that they cover the tyres, wheel arches opened by up to 7 cm
+  so that the tyres stay free over the whole travel
+- belly pan, lower side panels, sliders and a strip behind the front fender added
+- tubes in front of the windscreen lowered and one removed to keep the view free
+- the maker's mark removed from the grille, the bar that carried its outline replaced by a plain one
+- some small or hidden parts left out; tools/truck/parts.json names each with the reason
+- all materials replaced by plain colours

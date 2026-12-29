@@ -1,9 +1,10 @@
 #!/bin/bash
-# tools/godot_shot.sh <recording> <seconds> <png> [--view=core|side|wheel|rear|front|top|back] [--size=1600x900]
+# tools/godot_shot.sh <recording> <seconds> <png> [--view=core|side|wheel|front_wheel|rear|front|top|back] [--size=1600x900]
+#                    [--truck=model|standin|<folder>]
 # Replays a recording up to a moment in a window that closes by itself, saves the picture and prints the state hash.
 set -euo pipefail
 if [ $# -lt 3 ]; then
-  sed -n 2,3p "$0"
+  sed -n 2,4p "$0"
   exit 2
 fi
 absolute() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
@@ -14,6 +15,8 @@ arguments=()
 for argument in "$@"; do
   case "$argument" in
     --size=*) size="${argument#--size=}" ;;
+    --truck=model | --truck=standin) arguments+=("$argument") ;;
+    --truck=*) arguments+=("--truck=$(absolute "${argument#--truck=}")") ;;
     *) arguments+=("$argument") ;;
   esac
 done

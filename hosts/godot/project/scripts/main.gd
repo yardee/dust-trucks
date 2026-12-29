@@ -7,7 +7,11 @@
 #   --shot=<png> --seconds=<s> [--view=<name>]    see shot.gd
 #   --check=hole|old_ground --replay=<file> --seconds=<s>   see tests/<name>_check.gd
 #   --settings=<file>   keeps the changes made in the tuning panel there instead of in user://
+#   --truck=model|standin|<folder>    the model beside the data, the truck made in code or a model elsewhere
 #   --smear=off         leaves the ground sharp at speed, as F3 does
+#   --upscale=off|mfx_temporal|mfx_spatial|fsr2 --scale=<0.33..1> --aa=none|smaa --vsync=on|off    see picture.gd
+#   --csv=<file>        with --measure, one row per picture
+#   --record=<file>     writes the drive as a recording
 #   --show=panel,graph,hint     opens these parts of the display at the start
 extends Node3D
 
@@ -21,6 +25,7 @@ const LONGEST_WITHOUT_PICTURE := 10.0
 const LONGEST_FADE_MS := 1000
 const Controls := preload("res://scripts/controls.gd")
 const Tuning := preload("res://scripts/tuning.gd")
+const Picture := preload("res://scripts/picture.gd")
 
 @onready var host: DtHost = $Host
 @onready var terrain: DtTerrain = $Terrain
@@ -38,6 +43,7 @@ var _next: Callable  # the step of the start that waits for a picture
 var _seen := 0       # pictures when it began to wait
 var _pictures := 0
 var _without_picture := 0.0
+var _complained := false
 var _leaving := false
 var _exit_code := 0
 var _fading: WeakRef  # what plays the sound, until Godot has let go of it
@@ -51,6 +57,14 @@ func _ready() -> void:
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	smear = options.get("smear", "on") != "off"
 	host.failed.connect(_fail)
+	var refused := Picture.refusal(options)
+	if options.has("csv") and not options.has("measure"):
+		refused = "--csv needs --measure"
+	if refused:
+		_fail(refused)
+		return
+	Picture.apply(get_viewport(), options)
+	Picture.watch(camera)
 	if options.has("shot") or options.has("check"):
 		_load()
 		return
@@ -75,9 +89,12 @@ func _load() -> void:
 		_fail(host.get_last_error())
 		return
 	var vehicle := _read_json(data.path_join("vehicles/%s.json" % VEHICLE))
-	$Truck.build(host, vehicle)
+	$Truck.build(host, vehicle, truck_folder(options.get("truck", "model"), data))
 	_build_tools(vehicle)
 	if options.has("replay") and not host.replay(options["replay"]):
+		_fail(host.get_last_error())
+		return
+	if options.has("record") and not host.record(options["record"]):
 		_fail(host.get_last_error())
 		return
 	_place_rocks()
@@ -93,6 +110,16 @@ func _load() -> void:
 		_add_tool("res://tests/%s_check.gd" % options["check"])
 	else:
 		_after_picture(_start)
+
+
+# Empty for the truck that is made in code.
+static func truck_folder(choice: String, data: String) -> String:
+	match choice:
+		"model":
+			return data.path_join("../assets/vehicles").path_join(VEHICLE).simplify_path()
+		"standin":
+			return ""
+	return choice
 
 
 func _start() -> void:
@@ -113,6 +140,9 @@ func _process(delta: float) -> void:
 	if _leaving:
 		if _fading == null or _fading.get_ref() == null or Time.get_ticks_msec() - _fading_since > LONGEST_FADE_MS:
 			get_tree().quit(_exit_code)
+		return
+	_check_picture()
+	if _leaving:
 		return
 	if _next.is_valid() and Engine.get_frames_drawn() > _seen:
 		var step := _next
@@ -154,6 +184,7 @@ func leave(exit_code := 0) -> void:
 
 
 func _exit_tree() -> void:
+	Picture.release()
 	sound.stop()
 	host.close()
 	if not _leaving:
@@ -166,10 +197,32 @@ func show_frame() -> void:
 	host.refresh()
 	camera.transform = host.get_camera()
 	camera.fov = host.get_camera_fov()
+	set_pixel()
 	var strength := smoothstep(40, 100, absf(host.get_speed_kmh())) if smear else 0.0
 	terrain.set_look("smear", host.get_velocity() * EXPOSURE * strength)
 	terrain.update(host, camera.position)
 	clods.update(host)
+
+
+# Tells everything that keeps a least width in the picture how much one drawn pixel covers. Call it when the field of
+# view has changed.
+func set_pixel() -> void:
+	var angle := Picture.pixel_angle(camera.fov, get_window().size.y, get_viewport().scaling_3d_scale)
+	$Roadside.set_pixel(angle)
+	$Truck.spray.set_pixel(angle)
+
+
+# A comparison must not go on with another upscaler than the one it is meant to show.
+func _check_picture() -> void:
+	if camera.compositor and Picture.used():
+		Picture.unwatch(camera)
+	if _complained or not Picture.complaint():
+		return
+	_complained = true
+	if options.has("shot") or options.has("check") or options.has("measure"):
+		_fail(Picture.complaint())
+	else:
+		$Hud.show_note(Picture.complaint())
 
 
 # A hidden window is not drawn, and waiting for its picture would never end.

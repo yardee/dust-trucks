@@ -1,12 +1,11 @@
 # Covers a truck of any meshes with the dirt from DtDirt: a film over every material and mud with volume above it.
 extends Node
 
+const TruckParts := preload("res://scripts/truck_parts.gd")
 const FILM := preload("res://shaders/dirt_body.gdshader")
 const SHELL := preload("res://shaders/dirt_shell.gdshader")
 const WHEEL := preload("res://shaders/dirt_wheel.gdshader")
 const TREAD := preload("res://shaders/dirt_tread.gdshader")
-# Parts of the body in this group move, so nothing sticks to where they stood at first.
-const MOVING := "moving_part"
 # Parts of the body in this group get the film only.
 const THIN := "thin_part"
 const SHELL_EDGE := 0.05
@@ -22,16 +21,21 @@ var _on_wheels: Array[ShaderMaterial] = []
 var _treads: Array[ShaderMaterial] = []
 
 
-# The body has to stand at the origin of its own axes, so call this before the first frame places it.
-func cover(host: DtHost, body: Node3D, wheels: Array[Node3D], radius: float, width: float) -> void:
+# The moving parts get the film only: nothing sticks to where they stood at first.
+func cover(host: DtHost, parts: TruckParts) -> void:
 	_host = host
-	_body = body
-	_wheels = wheels
+	_body = parts.body
+	_wheels = parts.wheels
+	var radius: float = parts.wheel["radius"]
+	var moving := {}
+	for mover in parts.movers:
+		for part in _meshes(mover.node):
+			moving[part] = true
 	noise = DtDirt.make_noise()
-	for part in _meshes(body):
+	for part in _meshes(_body):
 		part.material_overlay = _film
-		if not part.is_in_group(MOVING):
-			dirt.add_mesh(part.mesh, _within(part, body), not part.is_in_group(THIN))
+		if not moving.has(part):
+			dirt.add_mesh(part.mesh, _within(part, _body), not part.is_in_group(THIN))
 	dirt.finish()
 	var shell := ShaderMaterial.new()
 	shell.shader = SHELL
@@ -44,14 +48,15 @@ func cover(host: DtHost, body: Node3D, wheels: Array[Node3D], radius: float, wid
 	var volume := MeshInstance3D.new()
 	volume.mesh = dirt.make_shell(SHELL_EDGE)
 	volume.material_override = shell
-	body.add_child(volume)
+	_body.add_child(volume)
 
-	var ring := _tread_ring(radius, width)
-	for wheel in wheels:
+	var ring := _tread_ring(radius, parts.wheel["width"])
+	for wheel in _wheels:
 		var film := ShaderMaterial.new()
 		film.shader = WHEEL
 		film.set_shader_parameter("noise_map", noise)
 		film.set_shader_parameter("radius", radius)
+		film.set_shader_parameter("rim", radius - float(parts.wheel["rings"][-1]))
 		for part in _meshes(wheel):
 			part.material_overlay = film
 		_on_wheels.append(film)
@@ -81,6 +86,8 @@ func update(turned: PackedFloat32Array) -> void:
 
 func _meshes(node: Node) -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
+	if node is MeshInstance3D:
+		out.append(node)
 	for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		out.append(part)
 	return out

@@ -106,6 +106,9 @@ func _dust_per_meter(spray: DtSpray, pieces: MultiMesh, kmh: float) -> float:
 func clods() -> void:
 	var node := _clods_node()
 	node.update(host)
+	# In their first picture lumps have no size.
+	step(1)
+	node.update(host)
 	var before := flights(node)
 	step(1)
 	node.update(host)
@@ -228,6 +231,8 @@ func flights(node: DtClods) -> Dictionary:
 	for i in node.multimesh.visible_instance_count:
 		var at := i * CLOD_FLOATS
 		var radius := Vector3(numbers[at], numbers[at + 4], numbers[at + 8]).length()
+		if radius == 0:
+			continue
 		out[snappedf(radius, 1e-7)] = [Vector3(numbers[at + 3], numbers[at + 7], numbers[at + 11]),
 				Vector3(numbers[at + 12], numbers[at + 13], numbers[at + 14])]
 	return out

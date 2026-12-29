@@ -66,6 +66,12 @@ func setup(host: DtHost, area: Dictionary, terrain: DtTerrain) -> void:
 	_update()
 
 
+# `angle` in rad that one pixel of the picture covers, see picture.gd.
+func set_pixel(angle: float) -> void:
+	for material in _materials:
+		material.set_shader_parameter("pixel", angle)
+
+
 func _update() -> void:
 	var to_body := _host.get_body().affine_inverse()
 	for material in _materials:

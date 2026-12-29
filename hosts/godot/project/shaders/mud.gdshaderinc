@@ -59,6 +59,23 @@ vec3 smeared(vec3 at, float turned) {
 	return vec3(at.x, length(at.yz) * vec2(cos(angle), sin(angle)));
 }
 
+// Thickness of the mud on a wheel `inside` metres inwards from its tread, `depth` of which were in the mud.
+float wheel_mud(vec3 from, float inside, float coat, float depth) {
+	float ragged = (texture(noise_map, from * 1.7).r - 0.5) * 0.10;
+	float dipped = 1.0 - smoothstep(depth - 0.02, depth + 0.05, inside + ragged);
+	// The tread wipes its top clean on the ground, the rest gets what the wheel flings about.
+	float worn = smoothstep(0.012, -0.002, inside) * 0.45;
+	return coat * (mix(0.30, 0.95, dipped) - worn);
+}
+
+// A tyre bends all the time and a rim shakes, so that what has dried on them cracks and lets them show through. `bends`
+// is 1 for rubber.
+Mud on_wheel(Mud mud, float amount, float wet, float bends) {
+	float hides = mix(mix(0.35, 0.72, smoothstep(0.40, 0.95, amount)), 1.0, smoothstep(0.30, 0.85, wet));
+	mud.cover *= mix(1.0, hides, mix(0.5, 1.0, bends));
+	return mud;
+}
+
 // Bends a normal by a height in metres that is only known per pixel.
 vec3 bumped(vec3 normal, vec3 position, float height) {
 	vec3 dx = dFdx(position), dy = dFdy(position);

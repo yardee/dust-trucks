@@ -1,18 +1,26 @@
-// Paint of the placeholder truck under a clear coat. The livery and the panel gaps come from the place on the body.
+// Paint of a truck under a clear coat. The livery and the panel gaps come from the place on the body, in truck axes.
+// Vertex color red is baked ambient occlusion, 1 without vertex colors.
 shader_type spatial;
 
 uniform vec3 main_color : source_color = vec3(0.86, 0.30, 0.04);
 uniform vec3 dark_color : source_color = vec3(0.05, 0.10, 0.17);
 uniform vec3 light_color : source_color = vec3(0.86, 0.84, 0.78);
 uniform vec3 door;    // z of the front edge, z of the rear edge, height of the lower edge
-uniform float number_at;  // z of the middle of the number
+uniform vec2 line = vec2(0.20, 0.22);  // height of its middle above the origin, rise per metre ahead
+uniform vec2 number;       // height and z of the middle of the number
+uniform float roof = 0.9;  // height above which there is no line
+uniform bool gaps = true;
+uniform float roughness = 0.42;
+uniform float metallic = 0.0;
+uniform float clearcoat = 1.0;
+uniform mat4 place = mat4(1.0);  // of the part at rest
 
 varying vec3 at;
 varying vec3 facing;
 
 void vertex() {
-	at = VERTEX;
-	facing = NORMAL;
+	at = (place * vec4(VERTEX, 1.0)).xyz;
+	facing = normalize(mat3(place) * NORMAL);
 }
 
 float inside(float distance_, float pixel) {
@@ -40,30 +48,34 @@ float digit(vec2 p, int bars) {
 
 void fragment() {
 	float pixel = max(length(fwidth(at)) * 0.5, 0.0005);
-	float slope = at.y + 0.22 * at.z - 0.10 * sin(at.z * 1.3);
-	vec3 color = mix(main_color, light_color, inside(slope - 0.225, pixel));
-	color = mix(color, dark_color, inside(slope - 0.175, pixel));
+	float slope = at.y + line.y * at.z - 0.10 * sin(at.z * 1.3) - line.x;
+	float below_roof = inside(at.y - roof, pixel);
+	vec3 color = mix(main_color, light_color, inside(slope - 0.025, pixel) * below_roof);
+	color = mix(color, dark_color, inside(slope + 0.025, pixel) * below_roof);
 	float top = smoothstep(0.55, 0.7, facing.y);
 	float stripe = max(inside(abs(abs(at.x) - 0.19) - 0.065, pixel), inside(abs(abs(at.x) - 0.29) - 0.012, pixel));
 	color = mix(color, light_color, stripe * top);
 
 	float sideways = step(0.6, abs(facing.x));
-	vec2 plate = vec2((number_at - at.z) * sign(at.x), at.y - 0.17);
-	color = mix(color, light_color, sideways * inside(box(plate, vec2(0.17, 0.15)) - 0.03, pixel));
+	// A door shows its inside through the arches and the cabin.
+	float outwards = sideways * step(0.0, facing.x * at.x);
+	vec2 plate = vec2((number.y - at.z) * sign(at.x), at.y - number.x);
+	color = mix(color, light_color, outwards * inside(box(plate, vec2(0.17, 0.15)) - 0.03, pixel));
 	plate.x -= plate.y * 0.14;
-	color = mix(color, vec3(0.012), sideways * inside(min(digit(plate + vec2(0.066, 0.0), 91), digit(plate - vec2(0.066, 0.0), 7)), pixel));
+	color = mix(color, vec3(0.012), outwards * inside(min(digit(plate + vec2(0.066, 0.0), 91), digit(plate - vec2(0.066, 0.0), 7)), pixel));
 
 	float gap = min(abs(at.z - door.x - 0.05 * at.y), abs(at.z - door.y + 0.08 * at.y));
 	gap = max(gap, door.z - at.y);
 	gap = min(gap, abs(at.y - door.z) + max(max(door.x - at.z, at.z - door.y), 0.0));
 	gap = mix(1.0, gap, sideways);
 	gap = min(gap, mix(1.0, abs(abs(at.x) - 0.62), top * step(at.z, door.x)));
-	float dark = inside(gap - 0.003, max(pixel, 0.0015));
+	float dark = gaps ? inside(gap - 0.003, max(pixel, 0.0015)) : 0.0;
 
 	ALBEDO = color * (1.0 - 0.92 * dark);
-	METALLIC = 0.0;
+	METALLIC = metallic;
 	SPECULAR = 0.5;
-	ROUGHNESS = mix(0.42, 0.9, dark);
-	CLEARCOAT = 1.0 - dark;
+	ROUGHNESS = mix(roughness, 0.9, dark);
+	CLEARCOAT = clearcoat * (1.0 - dark);
 	CLEARCOAT_ROUGHNESS = 0.05;
+	AO = COLOR.r;
 }

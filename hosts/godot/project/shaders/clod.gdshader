@@ -43,38 +43,44 @@ vec3 lump_point(vec3 to, float seed) {
 
 void vertex() {
 	lump = INSTANCE_CUSTOM;
-	vec3 to = normalize(VERTEX);
-	vec3 side = normalize(cross(to, abs(to.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-	vec3 other = cross(side, to);
-	const float STEP = 0.12;
-	VERTEX = lump_point(to, lump.z);
-	vec3 along = lump_point(normalize(to + STEP * side), lump.z) - lump_point(normalize(to - STEP * side), lump.z);
-	vec3 across = lump_point(normalize(to + STEP * other), lump.z) - lump_point(normalize(to - STEP * other), lump.z);
-	NORMAL = normalize(cross(across, along));
-	NORMAL *= sign(dot(NORMAL, to));
-	up = NORMAL;
-	slick = lump.x > 0.5 && lump.x < 2.5 ? smoothstep(0.3, 0.8, lump.y) : 0.0;
-	at = VERTEX * length(MODEL_MATRIX[0].xyz) + lump.z * vec3(3.1, 7.7, 5.3);
+	if (length(MODEL_MATRIX[0].xyz) == 0.0) {
+		// An empty place or the first picture of a lump. The motion of the next one starts here.
+		VERTEX = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz;
+		NORMAL = vec3(0.0, 0.0, 1.0);
+	} else {
+		vec3 to = normalize(VERTEX);
+		vec3 side = normalize(cross(to, abs(to.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+		vec3 other = cross(side, to);
+		const float STEP = 0.12;
+		VERTEX = lump_point(to, lump.z);
+		vec3 along = lump_point(normalize(to + STEP * side), lump.z) - lump_point(normalize(to - STEP * side), lump.z);
+		vec3 across = lump_point(normalize(to + STEP * other), lump.z) - lump_point(normalize(to - STEP * other), lump.z);
+		NORMAL = normalize(cross(across, along));
+		NORMAL *= sign(dot(NORMAL, to));
+		up = NORMAL;
+		slick = lump.x > 0.5 && lump.x < 2.5 ? smoothstep(0.3, 0.8, lump.y) : 0.0;
+		at = VERTEX * length(MODEL_MATRIX[0].xyz) + lump.z * vec3(3.1, 7.7, 5.3);
 
-	// Wet mud is drawn out along its way through the picture; a lump that gets longer gets thinner.
-	mat3 turn = mat3(MODEL_MATRIX);
-	float radius = length(turn[0]);
-	float speed = length(COLOR.rgb);
-	vec3 way = speed > 0.1 ? COLOR.rgb / speed : vec3(0.0, 1.0, 0.0);
-	float longer = 1.0 + min(speed * 0.003 / radius, 0.25 + 0.9 * fract(lump.z * 23.0)) * slick;
-	float thinner = 1.0 / sqrt(longer);
-	vec3 place = turn * VERTEX;
-	float ahead = dot(place, way);
-	// Blunt in front and pointed behind.
-	float taper = mix(1.0, clamp(1.0 + 0.35 * ahead / radius, 0.45, 1.3), smoothstep(1.0, 3.0, longer));
-	place = way * ahead * longer + (place - way * ahead) * thinner * taper;
-	vec3 bent = turn * NORMAL / radius;
-	float along_way = dot(bent, way);
-	bent = way * along_way / longer + (bent - way * along_way) / thinner;
-	float away = distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD);
-	place *= flying ? smoothstep(GONE, WHOLE, away) : smoothstep(24.0, 16.0, away);
-	VERTEX = (VIEW_MATRIX * vec4(place + MODEL_MATRIX[3].xyz, 1.0)).xyz;
-	NORMAL = normalize(mat3(VIEW_MATRIX) * bent);
+		// Wet mud is drawn out along its way through the picture; a lump that gets longer gets thinner.
+		mat3 turn = mat3(MODEL_MATRIX);
+		float radius = length(turn[0]);
+		float speed = length(COLOR.rgb);
+		vec3 way = speed > 0.1 ? COLOR.rgb / speed : vec3(0.0, 1.0, 0.0);
+		float longer = 1.0 + min(speed * 0.003 / radius, 0.25 + 0.9 * fract(lump.z * 23.0)) * slick;
+		float thinner = 1.0 / sqrt(longer);
+		vec3 place = turn * VERTEX;
+		float ahead = dot(place, way);
+		// Blunt in front and pointed behind.
+		float taper = mix(1.0, clamp(1.0 + 0.35 * ahead / radius, 0.45, 1.3), smoothstep(1.0, 3.0, longer));
+		place = way * ahead * longer + (place - way * ahead) * thinner * taper;
+		vec3 bent = turn * NORMAL / radius;
+		float along_way = dot(bent, way);
+		bent = way * along_way / longer + (bent - way * along_way) / thinner;
+		float away = distance(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD);
+		place *= flying ? smoothstep(GONE, WHOLE, away) : smoothstep(24.0, 16.0, away);
+		VERTEX = (VIEW_MATRIX * vec4(place + MODEL_MATRIX[3].xyz, 1.0)).xyz;
+		NORMAL = normalize(mat3(VIEW_MATRIX) * bent);
+	}
 }
 
 void fragment() {

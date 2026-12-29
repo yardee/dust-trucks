@@ -189,7 +189,7 @@ Kinds, all relative to the part's place at rest. `to` names a hub (`hub_fl`, `hu
   "livery": { "line": [0.2, 0.22], "number": [0.17, 0.06], "roof": 0.9, "gaps": false } }
 ```
 
-The numbers are examples. Every node in the GLB has its origin in its joint and its place at rest in truck axes, so joints are stored once. Required nodes: `body` with all fixed parts below it, `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` and every `part` of `movers`. Below a wheel, meshes whose names begin with `lugs` or `spokes` give way to the blur. `mud` is optional. Vertex colour red is baked ambient occlusion, absent = 1. Names never end in `wheel`, `col`, `rigid`, `vehicle` or `occ`, which Godot's importer gives a meaning.
+The numbers are examples. Every node in the GLB has its origin in its joint and its place at rest in truck axes, so joints are stored once. Required nodes: `body` with all fixed parts below it, `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr` and every `part` of `movers`. Below a wheel, meshes whose names begin with `lugs`, `spokes` or `bolts` give way to the blur. `mud` is optional. Vertex colour red is baked ambient occlusion, absent = 1. Names never end in `wheel`, `col`, `rigid`, `vehicle` or `occ`, which Godot's importer gives a meaning.
 
 Materials are built from the names `paint, dark, metal, rubber, plastic, interior, spring, glass, lamp_white, lamp_red`. `paint` keeps the projected livery and reads its measures from `livery`; the stand-in passes today's values. An unknown name becomes `dark` with one line of warning. The files are read at run time with `GLTFDocument`, without Godot's import step.
 

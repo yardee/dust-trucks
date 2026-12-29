@@ -1,5 +1,5 @@
 # Plays a recording up to a moment, saves a picture and prints the state hash.
-#   --view=core (the camera of the game), side, wheel, rear, front, top, back (from ahead of the truck
+#   --view=core (the camera of the game), side, wheel, front_wheel, rear, front, top, back (from ahead of the truck
 #   to the ground behind it)
 extends Node
 
@@ -7,11 +7,13 @@ const TICKS_PER_FRAME := 4
 # Effects that need history, such as particles, get this many pictures before the one that is saved. The dirt on the
 # truck needs more: --lead=<s> sets the time shown before.
 const LEAD_FRAMES := 90
+const Picture := preload("res://scripts/picture.gd")
 const CORE := "core"
 # Position of the camera and the point it looks at, in the axes of the truck without its tilt.
 const VIEWS := {
 	"side": [Vector3(5.5, 0.9, 0.3), Vector3(0, -0.1, 0)],
 	"wheel": [Vector3(2.7, 0.55, 2.9), Vector3(0.9, -0.3, 1.4)],
+	"front_wheel": [Vector3(-2.75, 0.35, -3.3), Vector3(-0.85, -0.2, -1.5)],
 	"rear": [Vector3(-3.4, 0.9, 4.8), Vector3(0, 0, 0.4)],
 	"back": [Vector3(2.5, 1.6, -9), Vector3(0, -0.6, 6)],
 	"front": [Vector3(-3.4, 0.9, -4.6), Vector3(0, 0, -0.4)],
@@ -42,6 +44,10 @@ func _ready() -> void:
 	_show()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
+	if Picture.complaint():
+		# main.gd ends the run and says why.
+		return
+	print("drawn with ", Picture.used())
 	var path: String = main.options["shot"]
 	var result := get_viewport().get_texture().get_image().save_png(path)
 	print("state hash %s at tick %d" % [host.get_state_hash(), host.get_tick()])
@@ -60,4 +66,5 @@ func _show() -> void:
 	var points: Array = VIEWS[view]
 	camera.fov = 45
 	camera.look_at_from_position(body.origin + heading * points[0], body.origin + heading * points[1])
+	main.set_pixel()
 	main.terrain.update(main.host, camera.position)

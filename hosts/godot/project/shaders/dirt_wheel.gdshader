@@ -8,6 +8,7 @@ uniform mat4 to_wheel;
 uniform vec4 dirt;      // coat, wetness, dust, share of the tread that is full
 uniform float depth;    // m from the tread inwards that were in the mud
 uniform float radius = 0.46;
+uniform float rim = 0.25;    // m, radius where the rubber begins
 uniform float turned = 0.0;  // rad in one exposure
 
 varying vec3 at;
@@ -21,11 +22,7 @@ void vertex() {
 void fragment() {
 	float inside = radius - length(at.yz);
 	vec3 from = smeared(at, turned);
-	float ragged = (texture(noise_map, from * 1.7).r - 0.5) * 0.10;
-	float dipped = 1.0 - smoothstep(depth - 0.02, depth + 0.05, inside + ragged);
-	// The tread wipes its top clean on the ground, the rest gets what the wheel flings about.
-	float worn = smoothstep(0.012, -0.002, inside) * 0.45;
-	float amount = dirt.x * (mix(0.30, 0.95, dipped) - worn);
+	float amount = wheel_mud(from, inside, dirt.x, depth);
 	// The rings that every tyre has on its side. They look the same however fast it turns.
 	float ring = 0.0;
 	for (int i = 0; i < 4; i++) {
@@ -33,6 +30,7 @@ void fragment() {
 	}
 	ring *= smoothstep(0.10, 0.13, abs(at.x)) * step(0.05, inside);
 	Mud mud = mud_on(from, amount + 0.25 * ring * step(0.02, dirt.x), dirt.y, dirt.z * WHEEL_DUST * (1.0 - 0.7 * ring), 0.75);
+	mud = on_wheel(mud, amount, dirt.y, step(rim, radius - inside));
 	mud.albedo *= mix(DRY_WHEEL, 1.0, dirt.y) * (1.0 - 0.45 * ring);
 	if (mud.cover < 0.01) {
 		discard;
