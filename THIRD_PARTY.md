@@ -14,7 +14,8 @@ non-commercially. To use the project commercially, remove or replace that asset.
 | Author | UnforgettableName (Sketchfab) |
 | Licence | [Creative Commons Attribution-NonCommercial 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
 | Folder | `assets/vehicles/race_truck/` |
-| Changes | Not in the repository yet. Every change will be listed here when the model is added. |
+| Changes | Turned, scaled to metres and fitted to the track and wheelbase of the simulation; vertices merged, normals computed anew, thin panels given a thickness, open surfaces closed; split into moving parts with origins in the joints, left half mirrored to the right; wheels scaled to 0.92 x 0.32 m, spokes separated; front uprights slimmed, brake housing and discs replaced by plain ones; dampers separated into tube and rod, springs refitted; rear axle moved by a few centimetres, anti-roll bar separated; wheel arches widened by up to 5 cm; belly pan, lower side panels, sliders and a strip behind the front fender added; cage tubes in front of the windscreen lowered, one removed; maker's mark and the bar with its outline removed from the grille; some small or hidden parts left out (`tools/truck/parts.json` names them); materials replaced by plain colours. `tools/truck/make_truck.sh` repeats all of it from the original archive, which is not in the repository. |
+| Origin | `source.json` in the same folder: address, date and SHA-256 of the archive |
 
 The modified model stays under the same non-commercial terms. The author does not endorse this project.
 
