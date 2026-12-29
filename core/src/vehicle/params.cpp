@@ -33,7 +33,7 @@ constexpr Property kProperties[] = {
     {"wheel", "spin_inertia_kg_m2", FIELD(wheel_inertia), 1, 0.5f, 200, false},
     {"wheel", "pressure_bar", FIELD(tire.pressure), 1e5f, 0.5f, 4, false},
     {"wheel", "width_m", FIELD(tire.width), 1, 0.15f, 0.6f, false},
-    {"wheel", "lug_grip", FIELD(tire.lug_grip), 1, 0, 3, false},
+    {"wheel", "wet_grip", FIELD(tire.wet_grip), 1, 0, 8, false},
     {"wheel", "packed_loss", FIELD(tire.packed_loss), 1, 0, 1, false},
     {"suspension", "travel_m", FIELD(suspension.travel), 1, 0.1f, 0.8f, false},
     {"suspension", "spring_kn_m", FIELD(suspension.spring), 1000, 5, 500, true},

@@ -11,7 +11,7 @@
   "drag_area_m2": 1.6,
   "wheel": {
     "diameter_m": 0.92, "width_m": 0.32, "mass_kg": 65, "pressure_bar": 1.5, "spin_inertia_kg_m2": 6,
-    "lug_grip": 1.7, "packed_loss": 0.2
+    "wet_grip": 2.9, "packed_loss": 0.3
   },
   "suspension": {
     "travel_m": 0.35,
