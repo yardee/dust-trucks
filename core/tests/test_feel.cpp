@@ -248,6 +248,40 @@ TEST(rocking_frees_a_truck_that_dug_itself_in) {
   CHECK(free);
 }
 
+TEST(rocking_with_whole_key_presses_frees_a_truck_that_spun_its_wheels) {
+  // A player who holds W or S and changes over shortly after the swing has died.
+  const auto rock = [](double spin, bool forward, double lane) {
+    Drive d(lane);
+    d.approach_mud(30);
+    d.until(9, [&] { return d.z() < 78; }, [&] { d.hold_speed(30); });
+    d.input.digital = 1;
+    CHECK(d.until(8, [&] { return d.kmh() < 0.5; }, [&] { d.pedals(0); }));
+    d.run(spin, [&] { d.pedals(1); });
+    const double from = d.z(), sunk = d.sinkage(), start = d.time();
+    double since = 0, fastest = 0, dead = 0;
+    const bool out = d.until(35, [&] { return d.through_mud() || d.z() > kMudFront + kHalfTruck; }, [&] {
+      const double swing = forward ? d.forward() : -d.forward();
+      since += kDt;
+      fastest = std::max(fastest, swing);
+      if (since > 0.4 && swing < 0.2 * std::max(fastest, 0.1)) dead += kDt;
+      if (dead > 0.15) {
+        forward = !forward;
+        since = fastest = dead = 0;
+      }
+      d.pedals(forward, !forward);
+    });
+    std::printf("  %.1f s of wheelspin at x = %.0f: %.0f cm deep, %.1f m in %.1f s%s\n", spin, lane, 100 * sunk,
+                std::abs(d.z() - from), d.time() - start, out ? ", out" : "");
+    return out;
+  };
+  for (const double lane : {0.0, -6.0}) {
+    CHECK(rock(0.6, false, lane));
+    CHECK(rock(2, false, lane));
+  }
+  // Without wheelspin before, but the first press digs.
+  CHECK(rock(0, true, 0));
+}
+
 TEST(second_pass_feels_first_rut) {
   // Rolls through the mud without drive, twice from the same place with the same speed. The second time also beside
   // the old ruts, to tell their effect from that of the way there.

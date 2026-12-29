@@ -9,6 +9,8 @@ namespace {
 
 constexpr float kSteerFastSpeed = 120 / 3.6f;
 constexpr float kStandingSpeed = 1.0f;
+constexpr float kGetAwaySpeed = 3.0f;  // m/s
+constexpr float kTriedInVain = 0.5f;   // s
 
 float safe(float value, float low, float high) {
   return std::isfinite(value) ? std::clamp(value, low, high) : 0.0f;
@@ -45,6 +47,8 @@ InputShaper::InputShaper(Tuning& tuning)
       release_time_(tuning.add("input.throttle_release_time", "input", 0.35f, 0.02f, 1.0f)),
       drop_time_(tuning.add("input.throttle_drop_time", "input", 0.15f, 0.02f, 1.0f)),
       brake_time_(tuning.add("input.brake_time", "input", 0.2f, 0.02f, 1.0f)),
+      rocking_level_(tuning.add("input.throttle_rocking_level", "input", 0.2f, 0.05f, 1.0f)),
+      rocking_end_speed_(tuning.add("input.rocking_end_speed", "input", 14, 3, 50)),
       steer_time_slow_(tuning.add("input.steer_time_slow", "input", 0.35f, 0.05f, 2.0f)),
       steer_time_fast_(tuning.add("input.steer_time_fast", "input", 0.9f, 0.05f, 3.0f)),
       steer_lock_fast_(tuning.add("input.steer_lock_fast", "input", 0.5f, 0.1f, 1.0f)),
@@ -59,7 +63,8 @@ DriveInput InputShaper::step(const dt_input& input, float speed, float dt) {
 
   if (out.reset) {
     throttle_ = brake_ = steer_ = 0;
-    backing_ = false;
+    backing_ = rocking_ = false;
+    tried_ = 0;
   }
   if (input.digital) {
     shape_keys(input, std::isfinite(speed) ? speed : 0.0f, dt);
@@ -67,7 +72,8 @@ DriveInput InputShaper::step(const dt_input& input, float speed, float dt) {
     throttle_ = safe(input.throttle, 0, 1);
     brake_ = safe(input.brake, 0, 1);
     steer_ = safe(input.steer, -1, 1);
-    backing_ = false;
+    backing_ = rocking_ = false;
+    tried_ = 0;
   }
 
   out.throttle = throttle_;
@@ -92,10 +98,20 @@ void InputShaper::shape_keys(const dt_input& input, float speed, float dt) {
   } else if (forward_key > 0 && backward_key == 0 && speed > -kStandingSpeed) {
     backing_ = false;
   }
-  if (backing_ != was_backing) throttle_ = brake_ = 0;
+  if (std::abs(speed) > kGetAwaySpeed) tried_ = 0;
+  if (backing_ != was_backing) {
+    throttle_ = brake_ = 0;
+    rocking_ = tried_ > kTriedInVain;
+  }
 
-  const float go = backing_ ? backward_key : forward_key;
+  float go = backing_ ? backward_key : forward_key;
   const float stop = backing_ ? forward_key : backward_key;
+  if (go > 0) {
+    tried_ += dt;
+  } else {
+    rocking_ = false;
+  }
+  if (rocking_) go = std::min(go, std::lerp(*rocking_level_, 1.0f, std::min(std::abs(speed) / *rocking_end_speed_, 1.0f)));
 
   if (stop > 0) {
     throttle_ = 0;

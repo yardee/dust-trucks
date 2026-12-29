@@ -196,6 +196,47 @@ TEST(brake_key_backs_up_from_standstill) {
   CHECK_NEAR(out.throttle, 0.35, 0.01);
 }
 
+TEST(rocking_presses_come_in_gently) {
+  Shaper s;
+  CHECK_NEAR(run(s.shaper, keys(1), 0, 2).throttle, 1, 0.01);
+  // Straight from one key to the other without having got away.
+  for (const bool back : {true, false, true}) {
+    const DriveInput out = run(s.shaper, back ? keys(0, 1) : keys(1), 0, 1);
+    CHECK(out.reverse == back);
+    CHECK_IN_RANGE(out.throttle, 0.15, 0.25);
+  }
+  // It grows as the truck gets going.
+  const float slow = run(s.shaper, keys(0, 1), -3, 1).throttle, faster = run(s.shaper, keys(0, 1), -6, 1).throttle;
+  CHECK_IN_RANGE(slow, 0.3, 0.45);
+  CHECK_IN_RANGE(faster, 0.45, 0.65);
+  CHECK_NEAR(run(s.shaper, keys(0, 1), -15, 1).throttle, 1, 0.01);
+
+  // A second press of the same key asks for full power.
+  Shaper again;
+  run(again.shaper, keys(1), 0, 2);
+  run(again.shaper, keys(0, 1), 0, 1);
+  run(again.shaper, keys(0), 0, 0.2f);
+  CHECK_NEAR(run(again.shaper, keys(0, 1), 0, 0.7f).throttle, 1, 0.01);
+}
+
+TEST(turning_round_on_firm_ground_keeps_full_power) {
+  Shaper s;
+  run(s.shaper, keys(1), 0, 0.3f);
+  run(s.shaper, keys(1), 6, 1);
+  run(s.shaper, keys(0, 1), 3, 0.5f);
+  const DriveInput out = run(s.shaper, keys(0, 1), 0, 0.6f);
+  CHECK(out.reverse);
+  CHECK_NEAR(out.throttle, 1, 0.01);
+
+  // Nor does it matter what happened before the truck was put back on its wheels.
+  Shaper stuck;
+  run(stuck.shaper, keys(1), 0, 2);
+  dt_input reset = keys(0);
+  reset.reset = 1;
+  stuck.shaper.step(reset, 0, kTick);
+  CHECK_NEAR(run(stuck.shaper, keys(0, 1), 0, 0.6f).throttle, 1, 0.01);
+}
+
 TEST(buttons_act_once_per_press) {
   Shaper s;
   dt_input in{};

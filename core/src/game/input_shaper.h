@@ -10,6 +10,10 @@ namespace dt {
 //
 // low_range and diff_lock toggle on each press; reverse is selected while its button is held.
 // On the keyboard the brake key also backs up once the truck stands, and the throttle key then brakes.
+//
+// Full throttle digs a stuck truck in, and a key has no half way. Whoever changes direction after trying in vain to
+// get away is rocking the truck free: that press comes in gently and grows as the truck gets going. Releasing the key
+// and pressing it again gives full power.
 class InputShaper {
  public:
   explicit InputShaper(Tuning& tuning);
@@ -21,10 +25,12 @@ class InputShaper {
   void shape_keys(const dt_input& input, float speed, float dt);
 
   const float *tap_level_, *tap_time_, *full_time_, *release_time_, *drop_time_, *brake_time_;
+  const float *rocking_level_, *rocking_end_speed_;
   const float *steer_time_slow_, *steer_time_fast_, *steer_lock_fast_, *steer_return_;
 
   float throttle_ = 0, brake_ = 0, steer_ = 0;
-  bool backing_ = false;
+  bool backing_ = false, rocking_ = false;
+  float tried_ = 0;  // s of driving since the truck last got away
   bool low_range_ = false, diff_lock_ = false;
   bool low_range_held_ = false, diff_lock_held_ = false, camera_held_ = false, reset_held_ = false;
 };
