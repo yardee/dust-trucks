@@ -37,6 +37,7 @@ float Drivetrain::ratio(const DrivetrainParams& params, int gear) const {
 void Drivetrain::shift(const DrivetrainParams& params, const DriveInput& input, float forward_speed, float wheel_radius,
                        float dt) {
   const float wheel_speed = std::abs(forward_speed) / wheel_radius;
+  rolling_ = wheel_speed;
   shifting_ = std::max(0.0f, shifting_ - dt);
   settled_ += dt;
   const auto change = [&](int gear) {
@@ -87,8 +88,8 @@ void Drivetrain::step(const DrivetrainParams& params, const DriveInput& input, f
   const bool open = shifting_ > 0 || declutched_;
   const float limiter = std::clamp((params.limit - engine_) / kLimiterBand + 0.5f, 0.0f, 1.0f);
   const float throttle = open ? 0.0f : input.throttle * limiter;
-  const float drag = 25 + 0.08f * engine_;
-  const float idling = std::clamp((kIdle - engine_) * 5, 0.0f, 150.0f);
+  const float drag = 45 + 0.3f * engine_;
+  const float idling = std::clamp((kIdle - engine_) * 15, 0.0f, 200.0f);
   // The pedal asks for power, so with little throttle spinning wheels stop gaining speed by themselves.
   const float asked = throttle * params.power / std::max(engine_, kIdle);
   const float driving = std::min(asked, params.engine_torque(engine_)) * params.efficiency;
@@ -114,6 +115,12 @@ void Drivetrain::step(const DrivetrainParams& params, const DriveInput& input, f
     double wheel[4], engine, most;
   };
   std::array<Row, kLinks> rows{};
+  // Eases the brake of a wheel that is about to lock, as a driver's foot would. Almost standing, it may lock.
+  const auto grip_left = [&](size_t i) {
+    if (!input.measured_brake) return 1.0f;
+    const float slip = 1 - std::abs(wheels.omega[i]) / std::max(rolling_, 0.1f);
+    return std::lerp(1.0f, std::clamp((0.35f - slip) / 0.2f, 0.0f, 1.0f), smooth((rolling_ - 2) / 4));
+  };
   const float clutch = open ? 0 : kClutchTorque * smooth((engine_ - 1000 * kPerRpm) / (2500 * kPerRpm));
   rows[kClutch] = {{-gearing * front / 2, -gearing * front / 2, -gearing * rear / 2, -gearing * rear / 2}, 1, clutch * released};
   rows[kFront] = {{1, -1, 0, 0}, 0, slip_torque(front)};
@@ -122,7 +129,7 @@ void Drivetrain::step(const DrivetrainParams& params, const DriveInput& input, f
   for (int i = 0; i < 4; ++i) {
     Row& row = rows[static_cast<size_t>(kBrake + i)];
     row.wheel[i] = 1;
-    row.most = input.brake * params.brake_torque * (i < 2 ? params.brake_front_share : 1 - params.brake_front_share) / 2;
+    row.most = input.brake * grip_left(static_cast<size_t>(i)) * params.brake_torque * (i < 2 ? params.brake_front_share : 1 - params.brake_front_share) / 2;
     if (i >= 2) row.most += input.handbrake * params.handbrake_torque / 2;
   }
 

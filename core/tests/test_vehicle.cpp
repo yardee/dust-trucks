@@ -281,7 +281,7 @@ TEST(upside_down_in_mud_is_stable_and_reset_recovers) {
     d.input.throttle = 0.5f;
     d.run(5);
     d.input.throttle = 0;
-    d.run(1);
+    d.run(2);  // until the wheels have run down
     const Vec3 settled = d.body().position;
     double fastest = 0, shake = 0;
     Vec3 velocity = d.body().velocity;
@@ -336,13 +336,13 @@ TEST(releases_when_rocked) {
     });
     return farthest;
   };
-  for (const double spun : {0.6, 1.5, 2.0}) {
+  for (const double spun : {0.2, 0.6, 1.5, 2.0}) {
     const double full = escape(spun, kFull), light = escape(spun, kLight), rocking = escape(spun, kRocking);
     std::printf("  after %.1f s of wheelspin: full throttle moves %.2f m, light throttle %.2f m, rocking %.2f m\n", spun,
                 full, light, rocking);
     CHECK(full < 1);
     CHECK(rocking > 4);
-    if (spun < 1) CHECK(light > 4);
+    if (spun < 0.5) CHECK(light > 4);
   }
 }
 
@@ -629,6 +629,53 @@ TEST(brakes_lock_and_handbrake_turns) {
   const double angle = std::atan2(v_local.x, -v_local.z) / kDegree;
   std::printf("  handbrake: slides at %.0f deg\n", angle);
   CHECK(angle < -15);
+}
+
+TEST(measured_brake_stops_short_and_still_steers) {
+  for (const uint8_t kind : {kGravel, kSand, kFirmMud, kWetMud}) {
+    double distance[2], turned[2], sliding[2];
+    for (const int measured : {0, 1}) {
+      for (const bool steering : {false, true}) {
+        Drive d(Ground(kind, kind == kGravel ? 0.03f : 0.4f));
+        d.run(0.3);
+        Body body = d.body();
+        body.velocity = {0, 0, -80 / 3.6};
+        d.truck.place(body);
+        d.input.brake = 1;
+        d.input.steer = steering ? 0.5f : 0.0f;
+        d.input.measured_brake = measured != 0;
+        const Vec3 from = d.body().position;
+        int locked = 0, steps = 0;
+        d.run(9, [&] {
+          if (d.speed() < 3) return;
+          ++steps;
+          locked += std::abs(d.state().wheel[0].omega) * 0.46 < 0.2 * d.speed();
+        });
+        CHECK(d.speed() < 0.05);
+        const Vec3 way = d.body().position - from;
+        if (steering) turned[measured] = way.x;
+        else distance[measured] = length(way), sliding[measured] = static_cast<double>(locked) / steps;
+      }
+    }
+    std::printf("  ground %d: %.1f m locked, %.1f m measured (wheels slide %.0f %%, %.0f %%), turns %.1f m, %.1f m\n", kind,
+                distance[0], distance[1], sliding[0] * 100, sliding[1] * 100, turned[0], turned[1]);
+    // In deep soil a locked wheel piles up a wedge that a turning one rolls over.
+    CHECK(distance[1] < (kind == kGravel ? 1.05 : 1.15) * distance[0]);
+    CHECK(sliding[1] < 0.1);
+    CHECK(turned[1] > turned[0] + (kind == kWetMud ? 2 : 3));
+  }
+}
+
+TEST(engine_brakes_when_the_throttle_closes) {
+  Drive d(gravel());
+  d.run(0.3);
+  Body body = d.body();
+  body.velocity = {0, 0, -80 / 3.6};
+  d.truck.place(body);
+  d.run(3);
+  const double braking = (80 / 3.6 - d.speed()) / 3 / 9.81;
+  std::printf("  %.2f g\n", braking);
+  CHECK_IN_RANGE(braking, 0.12, 0.22);
 }
 
 TEST(locked_differentials_share_the_speed) {

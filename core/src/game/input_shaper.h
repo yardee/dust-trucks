@@ -31,6 +31,8 @@ class InputShaper {
   float throttle_ = 0, brake_ = 0, steer_ = 0;
   bool backing_ = false, rocking_ = false;
   float tried_ = 0;  // s of driving since the truck last got away
+  bool braking_ = false;  // the brake key has been down since the truck was moving
+  float stopped_ = 0;     // s it has been held since the truck came to a stop
   bool low_range_ = false, diff_lock_ = false;
   bool low_range_held_ = false, diff_lock_held_ = false, camera_held_ = false, reset_held_ = false;
 };
