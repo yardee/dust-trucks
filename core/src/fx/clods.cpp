@@ -25,7 +25,7 @@ Quat Clod::rotation() const {
 
 Clods::Clods(const Materials& materials, Tuning& tuning, uint32_t seed)
     : materials_(materials),
-      radius_(tuning.add("clods.radius_m", "clods", 0.019f, 0.008f, 0.05f)),
+      radius_(tuning.add("clods.radius_m", "clods", 0.026f, 0.008f, 0.05f)),
       spread_(tuning.add("clods.spread", "clods", 0.16f, 0, 0.6f)),
       air_drag_(tuning.add("clods.air_drag", "clods", 0.9f, 0, 3)),
       limit_(tuning.add("clods.limit", "clods", kMost, 0, kMost)),
@@ -34,8 +34,9 @@ Clods::Clods(const Materials& materials, Tuning& tuning, uint32_t seed)
 }
 
 void Clods::draw_next(Source& source) {
-  const float u = rng_.unit();
-  source.next = 0.35f + 2.2f * u * u * u;
+  // Many crumbs and a few heavy lumps.
+  const float u = rng_.unit(), cube = u * u * u;
+  source.next = 0.15f + 3.6f * cube * cube;
 }
 
 void Clods::emit(int index, double kg, const Vec3& position, const Vec3& velocity, uint8_t material, float moisture,
