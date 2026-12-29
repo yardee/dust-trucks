@@ -57,10 +57,12 @@ void fragment() {
 	color = mix(color, light_color, stripe * top);
 
 	float sideways = step(0.6, abs(facing.x));
+	// A door shows its inside through the arches and the cabin.
+	float outwards = sideways * step(0.0, facing.x * at.x);
 	vec2 plate = vec2((number.y - at.z) * sign(at.x), at.y - number.x);
-	color = mix(color, light_color, sideways * inside(box(plate, vec2(0.17, 0.15)) - 0.03, pixel));
+	color = mix(color, light_color, outwards * inside(box(plate, vec2(0.17, 0.15)) - 0.03, pixel));
 	plate.x -= plate.y * 0.14;
-	color = mix(color, vec3(0.012), sideways * inside(min(digit(plate + vec2(0.066, 0.0), 91), digit(plate - vec2(0.066, 0.0), 7)), pixel));
+	color = mix(color, vec3(0.012), outwards * inside(min(digit(plate + vec2(0.066, 0.0), 91), digit(plate - vec2(0.066, 0.0), 7)), pixel));
 
 	float gap = min(abs(at.z - door.x - 0.05 * at.y), abs(at.z - door.y + 0.08 * at.y));
 	gap = max(gap, door.z - at.y);
