@@ -17,7 +17,7 @@ constexpr int kFloats = 16;
 constexpr float kLongestGap = 0.05f;  // s of a frame that are filled with spray
 
 // Dark, because the shader gives them the light of the sun and the sky. In the order of the materials.
-const Color kWetColor[DT_MATERIAL_COUNT] = {{0.17f, 0.125f, 0.08f}, {0.050f, 0.034f, 0.022f}, {0.080f, 0.055f, 0.036f}, {0.09f, 0.075f, 0.06f}};
+const Color kWetColor[DT_MATERIAL_COUNT] = {{0.17f, 0.125f, 0.08f}, {0.066f, 0.045f, 0.028f}, {0.080f, 0.055f, 0.036f}, {0.09f, 0.075f, 0.06f}};
 const Color kDustColor[DT_MATERIAL_COUNT] = {{0.60f, 0.47f, 0.31f}, {0.30f, 0.22f, 0.15f}, {0.38f, 0.28f, 0.19f}, {0.47f, 0.42f, 0.35f}};
 constexpr float kDustiness[DT_MATERIAL_COUNT] = {1.0f, 0.0f, 0.22f, 0.7f};
 
@@ -136,22 +136,23 @@ void DtSpray::throw_mud(Step &step, const dt_spray &emitter, size_t source, int 
     p.kind = KIND_DROP;
     add_mud(step, p, 0.022f);
   }
-  for (int n = count_of(owed[1], std::min(2.4f * amount, sideways ? 100.0f : 110.0f), step.dt); n > 0; --n) {
+  for (int n = count_of(owed[1], std::min(8 * amount, sideways ? 330.0f : 380.0f), step.dt); n > 0; --n) {
     Piece p = start(0.7f);
-    p.size = between(0.09f, 0.22f) * (0.7f + 0.6f * saturate(amount / 30));
+    p.size = between(0.07f, 0.17f) * (0.7f + 0.6f * saturate(amount / 30));
     p.drag = between(0.5f, 1.3f);
-    p.velocity = direction(between(0.4f, 0.9f), 0.09f);
+    // A good part hardly gets away from the wheel and makes a dense skirt behind it.
+    p.velocity = direction(random() < 0.45f ? between(0.08f, 0.4f) : between(0.4f, 0.9f), 0.09f);
     p.kind = KIND_SHEET;
     add_mud(step, p, 0.13f);
   }
-  for (int n = count_of(owed[2], std::min(0.35f * amount, 9.0f), step.dt); n > 0; --n) {
+  for (int n = count_of(owed[2], std::min(0.9f * amount, sideways ? 12.0f : 26.0f), step.dt); n > 0; --n) {
     Piece p = start(1.0f);
-    p.size = between(0.22f, 0.45f);
+    p.size = between(0.20f, 0.40f);
     p.drag = 2.6f;
-    p.velocity = direction(between(0.3f, 0.7f), 0.12f);
-    p.death = p.birth + between(0.35f, 0.7f);
+    p.velocity = direction(between(0.1f, 0.6f), 0.12f);
+    p.death = p.birth + between(0.3f, 0.6f);
     p.kind = KIND_MIST;
-    p.color = Color(wet.r * 1.7f, wet.g * 1.7f, wet.b * 1.75f, 0.30f * saturate(amount / 25));
+    p.color = Color(wet.r * 1.7f, wet.g * 1.7f, wet.b * 1.75f, 0.42f * saturate(amount / 25));
     dust_.live.push_back(p);
   }
 
