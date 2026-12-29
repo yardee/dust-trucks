@@ -6,9 +6,10 @@ using dsp::kControlSamples;
 
 namespace {
 
-// Cross-plane V8, firing order 1-8-4-3-6-5-7-2: the uneven rhythm of each side makes the burble.
-constexpr int kBankOfFiring[8] = {0, 1, 1, 0, 1, 0, 0, 1};
-constexpr float kCylinderStrength[8] = {1.3f, 0.74f, 0.84f, 1.2f, 0.7f, 1.26f, 1.18f, 0.78f};
+// Fixed differences between cylinders, scaled by the unevenness of the engine.
+constexpr float kCylinderPattern[EngineSound::kMostCylinders] = {1, -0.87f, -0.53f, 0.67f, -1, 0.87f, 0.6f, -0.73f,
+                                                                 0.4f, -0.3f, 0.8f, -0.6f, 0.2f, -0.9f, 0.5f, -0.1f};
+constexpr float kExhaustSoundSpeed = 480;  // m/s, hot gas
 
 constexpr float kLugPitch = 0.11f;  // m
 constexpr float kStaticWheelLoad = 4900;
@@ -134,28 +135,38 @@ void Synth::control_engine(const AudioState& state) {
   const float rpm = clean(state.rpm, 0, 12000), load = clean(state.load, 0, 1);
   const float revs = std::min(rpm / 6500, 1.2f);
   const float running = std::clamp((rpm - 150) / 350, 0.0f, 1.0f);
-  const float hz = rpm / 60 * 4;
+  const float hz = rpm / 120 * static_cast<float>(sound_.cylinders);
   if (!started_) {
     engine_.hz.jump(hz);
     engine_.sharpness.jump(1);
   }
   engine_.hz.aim(hz, share_after(0.015f));
   const float soon = share_after(0.03f);
-  engine_.gain.aim(running * std::max(0.35f + 0.65f * revs, 0.55f) * (0.42f + 0.58f * load) * 0.52f * mix_.engine, soon);
+  engine_.gain.aim(running * std::max(0.35f + 0.65f * revs, 0.55f) * (0.42f + 0.58f * load) * 0.48f * sound_.level *
+                       mix_.engine,
+                   soon);
   // The blow-down of a cylinder keeps its length in time, so slow running gives short separate beats.
   const float gap = 220 / std::max(hz, 30.0f);
   engine_.sharpness.aim(3 + 5 * load + std::min(gap * gap, 14.0f), soon);
-  engine_.rasp.aim((0.1f + 0.9f * load) * (0.3f + 0.7f * revs), soon);
+  engine_.rasp.aim(2 * sound_.rasp * (0.1f + 0.9f * load) * (0.3f + 0.7f * revs), soon);
   engine_.drive.aim(1 + 1.2f * load, soon);
-  engine_.cutoff += (900 + 1200 * revs + 4200 * load - engine_.cutoff) * soon;
+  engine_.cutoff += (sound_.brightness * (900 + 1200 * revs + 4200 * load) - engine_.cutoff) * soon;
+  engine_.knock_keep = std::exp(-1 / (0.0016f * rate_));
+  engine_.turbo_hz.aim(900 + 5200 * std::min(revs * (0.45f + 0.55f * load), 1.0f), share_after(0.35f));
+  engine_.turbo_gain.aim(0.05f * sound_.turbo * running * load * revs, share_after(0.25f));
   for (int side = 0; side < 2; ++side) {
     // The two exhausts differ slightly in length, which spreads them apart.
     const float length = side == 0 ? 1.0f : 1.07f;
     Bank& bank = engine_.bank[side];
-    bank.body.tune(135 * length, 0.9f, rate_);
-    bank.throat.tune(540 * length, 1.6f, rate_);
+    engine_.pipe_delay[side] = std::clamp(2 * sound_.pipe_m * length / kExhaustSoundSpeed * rate_, 2.0f,
+                                          static_cast<float>(bank.pipe.size() - 2));
+    bank.echo_dark.tune(1800, 0.6f, rate_);
+    bank.body.tune(sound_.body_hz * length, 0.9f, rate_);
+    bank.throat.tune(sound_.throat_hz * length, 1.6f, rate_);
     bank.tone.tune(engine_.cutoff, 0.7f, rate_);
-    bank.rasp.tune(1900 * length, 0.8f, rate_);
+    bank.rasp.tune(sound_.rasp_hz * length, 0.8f, rate_);
+    bank.intake.tune(320 + 0.5f * hz, 1.4f, rate_);
+    bank.knock.tune(1500 * length, 1.1f, rate_);
   }
 }
 
@@ -277,25 +288,43 @@ void Synth::add_engine(float* left, float* right) {
     engine_.phase += engine_.pace * engine_.hz.next() / rate_;
     if (engine_.phase >= 1) {
       engine_.phase -= 1;
-      engine_.cylinder = (engine_.cylinder + 1) % 8;
+      engine_.cylinder = (engine_.cylinder + 1) % sound_.cylinders;
       // Combustion varies from one cycle to the next, most when idling.
-      const float unrest = 0.16f - 0.1f * std::min(engine_.rasp.goal(), 1.0f);
-      engine_.strength = kCylinderStrength[engine_.cylinder] * (1 + rng_.range(-unrest, unrest));
+      const float unrest = sound_.unrest * (1.3f - 0.8f * std::min(engine_.rasp.goal(), 1.0f));
+      engine_.strength =
+          (1 + sound_.unevenness * kCylinderPattern[engine_.cylinder]) * (1 + rng_.range(-unrest, unrest));
       engine_.pace = 1 + 0.25f * rng_.range(-unrest, unrest);
+      engine_.knock = sound_.knock * engine_.strength;
     }
     const float pulse = engine_.strength * dsp::hump(engine_.phase, 0.42f, engine_.sharpness.next());
     const float gain = engine_.gain.next(), rasp = engine_.rasp.next(), drive = engine_.drive.next();
     const float hiss = rng_.range(-1, 1);
+    engine_.knock *= engine_.knock_keep;
+    engine_.turbo_phase += engine_.turbo_hz.next() / rate_;
+    engine_.turbo_phase -= std::floor(engine_.turbo_phase);
+    const float turbo = engine_.turbo_gain.next() * fast_sine(engine_.turbo_phase);
     float side[2];
     for (int s = 0; s < 2; ++s) {
       Bank& bank = engine_.bank[s];
       // Each side also hears the other through the shared cross pipe.
-      const float x = pulse * (kBankOfFiring[engine_.cylinder] == s ? 1.0f : 0.5f);
+      const float x = pulse * (sound_.bank[engine_.cylinder] == s ? 1.0f : sound_.cross);
+      // The open end sends each pulse back upside down, which gives the engine its own voice at every speed.
+      const int size = static_cast<int>(bank.pipe.size());
+      const float at = static_cast<float>(engine_.pipe_at) - engine_.pipe_delay[s] + static_cast<float>(size);
+      const int whole = static_cast<int>(at);
+      const float part = at - static_cast<float>(whole);
+      const float back = bank.pipe[whole % size] * (1 - part) + bank.pipe[(whole + 1) % size] * part;
+      const float piped = x - sound_.pipe_echo * bank.echo_dark.low(back);
+      bank.pipe[engine_.pipe_at] = piped;
+
       const float rough = x * hiss;
-      float y = 0.8f * x + 0.35f * bank.body.band(x) + 0.7f * bank.throat.band(x) + 0.25f * rough * rasp;
-      y = std::tanh(drive * (y - 0.35f)) / std::sqrt(drive);
-      side[s] = gain * (bank.tone.low(y) + 0.5f * rasp * bank.rasp.band(rough));
+      float y = 0.8f * piped + 0.35f * bank.body.band(piped) + 0.7f * bank.throat.band(piped) + 0.25f * rough * rasp;
+      y = std::tanh(drive * (y - 0.3f)) / std::sqrt(drive);
+      const float intake = sound_.intake * (drive - 1) * bank.intake.band(x);
+      const float knock = bank.knock.band(engine_.knock * hiss);
+      side[s] = gain * (bank.tone.low(y + intake) + 0.5f * rasp * bank.rasp.band(rough) + 1.4f * knock + turbo);
     }
+    engine_.pipe_at = (engine_.pipe_at + 1) % static_cast<int>(engine_.bank[0].pipe.size());
     left[i] += 0.8f * side[0] + 0.2f * side[1];
     right[i] += 0.2f * side[0] + 0.8f * side[1];
   }

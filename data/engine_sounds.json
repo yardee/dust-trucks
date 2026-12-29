@@ -1,0 +1,36 @@
+{
+  "engine_sounds": [
+    {
+      "name": "v12_petrol",
+      "firing": "ABABABABABAB",
+      "unevenness": 0.07, "unrest": 0.05,
+      "pipe_m": 0.75, "pipe_echo": 0.62, "cross": 0.2,
+      "body_hz": 190, "throat_hz": 760, "rasp_hz": 2100,
+      "rasp": 0.35, "brightness": 1.35, "intake": 0.55, "knock": 0, "turbo": 0, "level": 0.95
+    },
+    {
+      "name": "v8_petrol",
+      "firing": "ABBABAAB",
+      "unevenness": 0.3, "unrest": 0.12,
+      "pipe_m": 1.4, "pipe_echo": 0.5, "cross": 0.45,
+      "body_hz": 135, "throat_hz": 540, "rasp_hz": 1900,
+      "rasp": 0.5, "brightness": 1, "intake": 0.3, "knock": 0, "turbo": 0, "level": 1
+    },
+    {
+      "name": "boxer4_petrol",
+      "firing": "AABB",
+      "unevenness": 0.22, "unrest": 0.12,
+      "pipe_m": 0.6, "pipe_echo": 0.55, "cross": 0.6,
+      "body_hz": 170, "throat_hz": 640, "rasp_hz": 2000,
+      "rasp": 0.45, "brightness": 1.05, "intake": 0.35, "knock": 0, "turbo": 0, "level": 0.9
+    },
+    {
+      "name": "inline6_diesel",
+      "firing": "AAAAAA",
+      "unevenness": 0.16, "unrest": 0.08,
+      "pipe_m": 1.9, "pipe_echo": 0.45, "cross": 1,
+      "body_hz": 95, "throat_hz": 330, "rasp_hz": 1300,
+      "rasp": 0.3, "brightness": 0.6, "intake": 0.15, "knock": 0.7, "turbo": 0.6, "level": 1.1
+    }
+  ]
+}

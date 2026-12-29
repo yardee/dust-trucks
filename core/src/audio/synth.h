@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "audio/dsp.h"
+#include "audio/engine_sound.h"
 #include "base/rng.h"
 #include "base/tuning.h"
 
@@ -40,19 +41,25 @@ class AudioLevels {
 class Synth {
  public:
   void set_mix(const AudioMix& mix) { mix_ = mix; }
+  // Before the first render.
+  void set_engine(const EngineSound& sound) { sound_ = sound; }
   void render(const AudioState& state, float* stereo, int frames, int rate);
 
  private:
   static constexpr int kMaterials = 4;
 
   struct Bank {
-    dsp::Filter body, throat, tone, rasp;
+    dsp::Filter body, throat, tone, rasp, echo_dark, intake, knock;
+    std::array<float, 8192> pipe{};
   };
   struct Engine {
     float phase = 0, strength = 0, pace = 1;
     int cylinder = 0;
     dsp::Smooth hz, gain, sharpness, rasp, drive;
-    float cutoff = 0;
+    float cutoff = 0, knock = 0, knock_keep = 0, turbo_phase = 0;
+    dsp::Smooth turbo_hz, turbo_gain;
+    float pipe_delay[2] = {1, 1};
+    int pipe_at = 0;
     Bank bank[2];
   };
   struct Wheel {
@@ -96,6 +103,7 @@ class Synth {
   bool chance(float per_second);
 
   AudioMix mix_;
+  EngineSound sound_;
   Rng rng_{0x7472756b};
   float rate_ = 0;
   bool started_ = false;

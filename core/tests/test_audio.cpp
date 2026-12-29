@@ -338,6 +338,65 @@ TEST(mud_does_not_drown_the_engine) {
   CHECK(level(&AudioMix::mud) < level(&AudioMix::engine) + 2);
 }
 
+constexpr const char* kEngines[] = {"v12_petrol", "v8_petrol", "boxer4_petrol", "inline6_diesel"};
+
+TEST(every_engine_fires_at_its_own_rate) {
+  for (const char* name : kEngines) {
+    const EngineSound sound = load_engine_sound(DT_DATA_DIR "/engine_sounds.json", name);
+    for (const float rpm : {900.0f, 2000.0f, 4000.0f, 6000.0f}) {
+      AudioMix mix{1, 1, 0, 0, 0, 0, 0};
+      Synth synth;
+      synth.set_mix(mix);
+      synth.set_engine(sound);
+      std::vector<float> out;
+      render(synth, driving(rpm, 1, 0, kGravel), 2, out);
+      const std::vector<float> x = mono(out);
+      CHECK(peak(out) < 0.98);
+      // Everything periodic lies on multiples of one engine cycle, the firing rate among the strong ones.
+      const double cycle = rpm / 120, firing = cycle * sound.cylinders;
+      double strongest = 0, at_firing = 0;
+      for (int k = 1; k <= 3 * sound.cylinders; ++k) {
+        const double a = amplitude(x, 48000, 48000, k * cycle, 48000);
+        strongest = std::max(strongest, a);
+        if (k % sound.cylinders == 0) at_firing = std::max(at_firing, a);
+      }
+      if (!CHECK(at_firing > 0.3 * strongest)) std::printf("  %s at %.0f rpm, %.0f Hz\n", name, double{rpm}, firing);
+    }
+  }
+}
+
+TEST(v12_runs_smoother_than_v8) {
+  const auto roughness = [](const char* name) {
+    AudioMix mix{1, 1, 0, 0, 0, 0, 0};
+    Synth synth;
+    synth.set_mix(mix);
+    synth.set_engine(load_engine_sound(DT_DATA_DIR "/engine_sounds.json", name));
+    std::vector<float> out;
+    render(synth, driving(3000, 0.7f, 0, kGravel), 2, out);
+    const std::vector<float> x = mono(out);
+    double below = 0, all = 0;
+    const int cylinders = load_engine_sound(DT_DATA_DIR "/engine_sounds.json", name).cylinders;
+    for (int k = 1; k <= 4 * cylinders; ++k) {
+      const double a = amplitude(x, 48000, 48000, k * 25.0, 48000);
+      all += a * a;
+      if (k % (cylinders / 2) != 0) below += a * a;
+    }
+    return below / all;
+  };
+  CHECK(roughness("v12_petrol") < 0.3 * roughness("v8_petrol"));
+}
+
+TEST(broken_engine_sound_names_the_key) {
+  std::string message;
+  try {
+    load_engine_sound(DT_DATA_DIR "/engine_sounds.json", "steam");
+  } catch (const std::exception& e) {
+    message = e.what();
+  }
+  CHECK(message.find("engine_sounds.json") != std::string::npos);
+  CHECK(message.find("steam") != std::string::npos);
+}
+
 // Short decaying tones at random moments are heard as drops of water, too many small stones as plain noise.
 TEST(gravel_sounds_like_stones) {
   for (const float speed : {5.0f, 15.0f, 30.0f}) {
