@@ -375,6 +375,35 @@ TEST(jumps_over_the_crests_and_lands_on_its_wheels) {
   CHECK(std::abs(d.x() + 60) < 2);
 }
 
+TEST(braking_to_a_stop_does_not_throw_the_truck_back) {
+  struct Place {
+    const char* name;
+    double lane, z, most, most_on_two_wheels;
+  };
+  // The softer the ground and the fewer the wheels, the farther it gives way before it holds.
+  for (const Place& place : {Place{"gravel", 60, 120, 0.05, 0.05}, Place{"sand", 0, -14, 0.07, 0.09},
+                             Place{"wet mud", 0, 85, 0.13, 0.17}}) {
+    for (const bool handbrake : {false, true}) {
+      Drive d(place.lane);
+      d.until(30, [&] { return d.z() < place.z; }, [&] { d.hold_speed(40); });
+      d.input = {};
+      d.input.digital = 1;
+      d.input.brake = handbrake ? 0 : 1;
+      d.input.handbrake = handbrake ? 1 : 0;
+      if (!CHECK(d.until(8, [&] { return d.forward() <= 0; }, [] {}))) continue;
+      const double stop = d.z();
+      double back = 0, fastest = 0;
+      d.run(0.5, [&] {
+        back = std::max(back, d.z() - stop);
+        fastest = std::max(fastest, -d.forward());
+      });
+      std::printf("  %s, %s: rolls back %.1f cm at up to %.2f m/s\n", place.name, handbrake ? "handbrake" : "brake key",
+                  100 * back, fastest);
+      CHECK(back < (handbrake ? place.most_on_two_wheels : place.most));
+    }
+  }
+}
+
 TEST(brake_key_held_in_a_slide_ends_at_a_stand) {
   // Once the truck is sideways or has spun round, hardly any of its speed is forward speed.
   for (const double turning : {0.5, 1.5, 10.0}) {
