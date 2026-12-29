@@ -499,6 +499,59 @@ TEST(locked_wheel_holds_on_a_slope) {
   CHECK(fastest < 0.01);
 }
 
+TEST(locked_wheel_holds_on_a_sloping_rock) {
+  for (const double degrees : {5.0, 10.0, 20.0, -20.0}) {
+    for (const double yaw : {0.0, M_PI / 2}) {
+      const double angle = degrees * M_PI / 180;
+      Rig rig(Ground(kGravel, 0));
+      rig.towed = false;
+      rig.drive = Rig::Drive::kLocked;
+      rig.yaw = yaw;
+      rig.rocks.push_back({{0, 2, 0}, {20, 1, 20}, Quat::from_axis_angle({1, 0, 0}, angle)});
+      rig.center.y = 2 + (1 + rig.params.radius) / std::cos(angle);
+      double fastest = 0;
+      rig.run(2);
+      const Vec3 settled = rig.center;
+      rig.run(3, [&] { fastest = std::max(fastest, length(rig.velocity)); });
+      std::printf("  %.0f deg, heading %.0f: moved %.4f m, creeps at %.4f m/s\n", degrees, yaw * 180 / M_PI,
+                  length(rig.center - settled), fastest);
+      CHECK(length(rig.center - settled) < 0.005);
+      CHECK(std::abs(rig.center.z) < 0.05);
+      CHECK(fastest < 0.01);
+    }
+  }
+}
+
+TEST(rock_friction_is_limited_and_forgotten_after_contact) {
+  const double angle = 45 * M_PI / 180;
+  Rig rig(Ground(kGravel, 0));
+  rig.towed = false;
+  rig.drive = Rig::Drive::kLocked;
+  rig.rocks.push_back({{0, 2, 0}, {20, 1, 20}, Quat::from_axis_angle({1, 0, 0}, angle)});
+  rig.center.y = 2 + (1 + rig.params.radius) / std::cos(angle);
+  rig.run(1);
+  CHECK(length(rig.velocity) > 1);
+  CHECK(length(rig.state.rock_shear) > 0);
+  rig.rocks.clear();
+  rig.center.y += 2;
+  rig.step();
+  CHECK(length(rig.state.rock_shear) == 0);
+}
+
+TEST(wheel_drives_up_a_rock_with_little_slip) {
+  const double angle = 20 * M_PI / 180;
+  Rig rig(Ground(kGravel, 0));
+  rig.towed = false;
+  rig.rocks.push_back({{0, 2, 0}, {200, 1, 200}, Quat::from_axis_angle({1, 0, 0}, angle)});
+  rig.center.y = 2 + (1 + rig.params.radius) / std::cos(angle);
+  rig.torque = static_cast<float>(1.3 * kLoad * std::tan(angle) * rig.params.radius);
+  rig.run(1.5);
+  const double v = dot(rig.velocity, rig.forward()), slip = std::abs(rig.omega) * rig.params.radius - v;
+  std::printf("  %.2f m/s uphill, slip %.3f m/s\n", v, slip);
+  CHECK(v > 0.5);
+  CHECK(slip < 0.2 * v);
+}
+
 TEST(any_attitude_and_bad_input_stay_finite) {
   Rig rig(Ground(kWetMud, 0.5f));
   for (int i = 0; i < 400; ++i) {

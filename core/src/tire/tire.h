@@ -65,6 +65,7 @@ struct TireState {
   float suction = 0;       // N, force needed to break free
   float contact_time = 0;  // s, how long the soil under the tyre has been loaded
   Vec3 shear;              // m, displacement of the tread against the ground
+  Vec3 rock_shear;         // m, the same against the rocks, in the plane of the contact
   float sinkage = 0;       // m below the surrounding ground
   float slip_speed = 0;    // m/s
   Vec3 pull;               // m, movement since the suction formed

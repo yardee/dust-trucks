@@ -56,6 +56,23 @@ struct SoilState {
   }
 };
 
+// Friction that follows the distance slid, so it needs no slip ratio and holds at a standstill.
+struct Hold {
+  Vec3 direction;    // of the force on the tread
+  float mobilised;   // 0..1 of the full grip
+  float stiffening;  // 1/m, how fast the mobilised share still grows with the distance
+};
+Hold hold_against(Vec3& shear, const Vec3& slide, float shear_k, float tread_speed, float contact_length, float dt) {
+  // The turning tread carries its displacement out of the contact.
+  shear = (shear + slide * static_cast<double>(dt)) / (1 + dt * std::abs(tread_speed) / contact_length);
+  const double longest = 4 * shear_k;
+  if (length(shear) > longest) shear *= longest / length(shear);
+  const Vec3 loaded = shear + slide * static_cast<double>(kShearDamping);
+  const float distance = static_cast<float>(length(loaded));
+  const float left = std::exp(-distance / shear_k);
+  return {loaded * (-1.0 / (distance + 1e-9)), 1 - left, left / shear_k};
+}
+
 // How far the soil gives way in this step, so that tyre pressure = bearing + lift + viscous resistance.
 float squeeze(const SoilState& state, const Material& m, float stiffness, float overlap, float depth, float lift,
               float limit, float dt) {
@@ -165,6 +182,7 @@ struct RockContact {
   Vec3 force;
   Vec3 at;  // centre of pressure relative to the wheel
   float load = 0;
+  float length = 0;  // m, along the tread
 };
 
 // The tyre as radial springs. Evaluated along the whole path of this step, so a fast wheel cannot jump over a rock.
@@ -175,6 +193,7 @@ RockContact touch_rocks(const TireParams& params, const WheelMotion& motion, con
   RockContact contact;
   const Vec3 path = motion.center - motion.prev_center;
   const double travel = length(path);
+  double along = 0, along_squared = 0;
   for (const Rock& rock : rocks) {
     const double reach = params.radius + params.width / 2 + std::max({rock.radii.x, rock.radii.y, rock.radii.z});
     const Vec3 middle = motion.center - path * 0.5;
@@ -217,12 +236,17 @@ RockContact touch_rocks(const TireParams& params, const WheelMotion& motion, con
           contact.force += (frame.axle * lateral - outward) * newtons;
           contact.at += (outward * enter + frame.axle * w) * newtons;
           contact.load += static_cast<float>(newtons);
+          along += enter * sine * newtons;
+          along_squared += enter * sine * enter * sine * newtons;
         }
       }
     }
   }
   if (contact.load > 0) {
     contact.at /= contact.load;
+    // Exact for the parabolic pressure under a tyre on a flat face.
+    const double mean = along / contact.load, variance = along_squared / contact.load - mean * mean;
+    contact.length = std::max(0.04f, static_cast<float>(std::sqrt(20 * std::max(0.0, variance))));
     if (contact.load > kMostLoad) {
       contact.force *= kMostLoad / contact.load;
       contact.load = kMostLoad;
@@ -429,7 +453,6 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
   const float rock_load = static_cast<float>(length(rock.force));
   result.load += load + rock_load;
 
-  // Shear follows the distance the tread has slid, so it needs no slip ratio and works at a standstill.
   const float touched = std::max(length_touched, rock_load > 0 ? 0.08f : 0.0f);
   if (touched <= 0 || result.load <= 0) {
     state.shear = {};
@@ -439,18 +462,10 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
     const Vec3 slide = frame.forward * (dot(motion.velocity, uphill) - static_cast<double>(tread_speed)) +
                        frame.side * dot(motion.velocity, sideways);
     state.slip_speed = static_cast<float>(length(slide));
-    const float rock_grip = params.rock_friction * rock_load * (1 - 0.4f * state.tread_fill);
-    const float shear_k = (grip_shear + rock_grip * kBaseShear) / (grip + rock_grip + 1e-3f) + 1e-4f;
-    state.shear = (state.shear + slide * static_cast<double>(dt)) / (1 + dt * std::abs(tread_speed) / touched);
-    const double longest = 4 * shear_k;
-    if (length(state.shear) > longest) state.shear *= longest / length(state.shear);
-
-    const Vec3 loaded = state.shear + slide * static_cast<double>(kShearDamping);
-    const float distance = static_cast<float>(length(loaded));
-    const Vec3 against = loaded * (-1.0 / (distance + 1e-9));
-    const float mobilised = 1 - std::exp(-distance / shear_k);
-    const float along = static_cast<float>(dot(against, frame.forward)) * mobilised;
-    const float across = static_cast<float>(dot(against, frame.side)) * mobilised;
+    const float shear_k = grip_shear / (grip + 1e-3f) + 1e-4f;
+    const Hold hold = hold_against(state.shear, slide, shear_k, tread_speed, touched, dt);
+    const float along = static_cast<float>(dot(hold.direction, frame.forward)) * hold.mobilised;
+    const float across = static_cast<float>(dot(hold.direction, frame.side)) * hold.mobilised;
 
     sums.force += frame.forward * static_cast<double>(along * grip_cos) + frame.up * static_cast<double>(along * grip_sin);
     sums.force += sideways * static_cast<double>(across * grip);
@@ -459,21 +474,23 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
     result.spin_torque -= along * grip * params.radius;
 
     if (rock_load > 0) {
+      const float rock_grip = params.rock_friction * rock_load * (1 - 0.4f * state.tread_fill);
       const Vec3 normal = rock.force / static_cast<double>(rock_load);
       const Vec3 spin = frame.axle * static_cast<double>(-omega);
       Vec3 rub = motion.velocity + cross(spin, rock.at);
       rub -= normal * dot(rub, normal);
-      const double rub_speed = length(rub);
-      const Vec3 friction = rub * (-static_cast<double>(rock_grip) / (rub_speed + 0.3));
+      state.rock_shear -= normal * dot(state.rock_shear, normal);
+      const Hold rock_hold = hold_against(state.rock_shear, rub, kBaseShear, tread_speed, rock.length, dt);
+      const Vec3 friction = rock_hold.direction * static_cast<double>(rock_grip * rock_hold.mobilised);
       sums.add(rock.at, friction);
       result.spin_torque += static_cast<float>(-dot(cross(rock.at, friction), frame.axle));
-      result.spin_damping += rock_grip * params.radius * params.radius / static_cast<float>(rub_speed + 0.3);
+      result.spin_damping += rock_grip * params.radius * params.radius * (kShearDamping + dt) * rock_hold.stiffening;
     }
-    result.spin_damping += grip * params.radius * params.radius * (kShearDamping + dt) / shear_k *
-                           std::exp(-distance / shear_k);
+    result.spin_damping += grip * params.radius * params.radius * (kShearDamping + dt) * hold.stiffening;
     result.spin_torque -= params.rolling_resistance * result.load * params.radius * omega / (std::abs(omega) + 0.5f);
   }
   if (touched <= 0) state.slip_speed = 0;
+  if (rock_load <= 0) state.rock_shear = {};
 
   const float bottom = frame.bottom(0, 1);
   state.sinkage = near_ground ? std::max(0.0f, around.at(0, 0) - bottom) : 0.0f;
