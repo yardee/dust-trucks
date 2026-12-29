@@ -569,6 +569,26 @@ TEST(locked_wheel_holds_on_a_sloping_rock) {
   }
 }
 
+TEST(wheel_square_to_a_side_slope_is_not_pushed_down_it) {
+  for (const double degrees : {10.0, 20.0, -20.0}) {
+    const double angle = degrees * M_PI / 180;
+    Rig rig(Ground(kGravel, 0, static_cast<float>(std::tan(angle))));
+    rig.params.base_friction = 0;
+    const Quat slope = Quat::from_axis_angle({1, 0, 0}, angle);
+    const Vec3 center = slope * Vec3{0, rig.params.radius - 0.02, 0};
+    const TireResult square = step_tire(rig.params, rig.state, {center, center, {}, slope * Quat::from_axis_angle({0, 1, 0}, M_PI / 2), 0},
+                                        rig.soil, {}, kDt);
+    const TireResult upright = step_tire(rig.params, rig.state, {center, center, {}, Quat::from_axis_angle({0, 1, 0}, M_PI / 2), 0},
+                                         rig.soil, {}, kDt);
+    const Vec3 down = slope * Vec3{0, 0, 1};
+    std::printf("  %.0f deg: %.3f of the load along the slope, %.3f with an upright wheel\n", degrees,
+                dot(square.force, down) / length(square.force), dot(upright.force, down) / length(upright.force));
+    CHECK(length(square.force) > 1000);
+    CHECK_NEAR(dot(square.force, down) / length(square.force), 0, 0.03);
+    CHECK_NEAR(dot(upright.force, down) / length(upright.force), 0, 0.05);
+  }
+}
+
 TEST(rock_friction_is_limited_and_forgotten_after_contact) {
   const double angle = 45 * M_PI / 180;
   Rig rig(Ground(kGravel, 0));

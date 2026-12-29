@@ -396,7 +396,9 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
       for (int j = 0; j < kRows; ++j) {
         surface[j] = print.surface(u, frame.lateral(static_cast<float>(j - 2) * kRowSpacing, cosine));
       }
-      const float tilt = std::clamp((2 * (surface[4] - surface[0]) + surface[3] - surface[1]) / (10 * kRowSpacing),
+      // Slope of the ground across the tread, measured from the wheel, which may lean itself.
+      const float tilt = std::clamp((2 * (surface[4] - surface[0]) + surface[3] - surface[1]) / (10 * kRowSpacing) -
+                                        frame.tilt_sin / frame.tilt_cos,
                                     -0.7f, 0.7f);
       bool touching = false;
       for (int j = 0; j < kRows; ++j) {
@@ -412,7 +414,7 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
         load += newtons * cosine;
         vertical_stiffness += stiffness * stiffer * cosine * cosine * patch;
         elastic += frame.up * (newtons * cosine) - frame.forward * (newtons * sine) -
-                   frame.side * (newtons * cosine * tilt);
+                   frame.axle * (newtons * cosine * tilt);
         const float arm = w * params.width / (kRows * kRowSpacing);
         pressure_moment_f -= newtons * cosine * arm;
         pressure_moment_up -= newtons * sine * arm;
