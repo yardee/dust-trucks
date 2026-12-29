@@ -23,6 +23,7 @@ func _initialize() -> void:
 	await display()
 	await panel()
 	await typing()
+	await key_held_before_typing()
 	await focus()
 	await gamepad()
 	await saved_values()
@@ -158,6 +159,34 @@ func typing() -> void:
 	expect(not hud.panel.visible and not main.controls.is_typing(), "Tab closes the panel while typing")
 	expect(is_equal_approx(core_value("camera.distance"), 7.5) and field.text == "7,5", "nonsense is refused")
 	hud.panel.tuning.reset_all()
+
+
+func key_held_before_typing() -> void:
+	tap(KEY_TAB)
+	hud.panel.search.text = ""
+	await wait(0.1)
+	key(KEY_W, true, "w")
+	await click(hud.panel.search)
+	expect(hud.panel.search.is_editing(), "a click starts typing while W is held")
+	for i in 4:
+		key(KEY_W, true, "w", true)
+	expect(hud.panel.search.text == "", "W held since before is not typed: " + hud.panel.search.text)
+	key(KEY_W, false, "w")
+	key(KEY_W, true, "w")
+	key(KEY_W, true, "w", true)
+	expect(hud.panel.search.text == "ww", "W pressed again is typed and repeats: " + hud.panel.search.text)
+	hud.panel.search.text = ""
+	hud.panel.search.text_changed.emit("")
+	await wait(0.1)
+	var field: LineEdit = hud.panel.rows["audio.engine"]["field"]
+	await click(field)
+	expect(field.is_editing(), "a click moves on to another field")
+	var before := field.text
+	key(KEY_W, true, "w", true)
+	expect(field.text == before, "a key held in one field is not typed into the next: " + field.text)
+	key(KEY_W, false, "w")
+	tap(KEY_TAB)
+	await wait(0.1)
 
 
 func focus() -> void:
@@ -310,12 +339,13 @@ func tap(code: Key) -> void:
 	key(code, false)
 
 
-func key(code: Key, pressed: bool, letter := "") -> void:
+func key(code: Key, pressed: bool, letter := "", repeated := false) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
 	event.keycode = code
 	event.unicode = letter.unicode_at(0) if letter else 0
 	event.pressed = pressed
+	event.echo = repeated
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 

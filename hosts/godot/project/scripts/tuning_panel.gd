@@ -42,6 +42,7 @@ var rows := {}  # id -> {root, slider, field, reset, words}
 
 var _save_timer := Timer.new()
 var _nothing := Label.new()
+var _typed := {}  # keys pressed since the text field took the focus
 
 
 func setup(with: Tuning) -> void:
@@ -124,6 +125,14 @@ func _input(event: InputEvent) -> void:
 	if field and event is InputEventMouseButton and event.is_pressed() \
 			and not field.get_global_rect().has_point((event as InputEventMouseButton).position):
 		field.release_focus()
+	var key := event as InputEventKey
+	if field == null or key == null or not key.pressed:
+		return
+	# A key held for driving goes on repeating and would fill the field.
+	if key.echo and not _typed.has(key.physical_keycode):
+		get_viewport().set_input_as_handled()
+	elif not key.echo:
+		_typed[key.physical_keycode] = true
 
 
 func _add_group(list: VBoxContainer, title: String) -> VBoxContainer:
@@ -201,6 +210,7 @@ func _add_row(box: VBoxContainer, item: Dictionary, title: String) -> void:
 
 func _leave_when_done(field: LineEdit) -> void:
 	field.focus_mode = FOCUS_CLICK
+	field.focus_entered.connect(func() -> void: _typed.clear())
 	field.editing_toggled.connect(func(editing: bool) -> void:
 		if not editing:
 			field.release_focus())
