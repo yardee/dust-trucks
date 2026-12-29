@@ -18,6 +18,7 @@ const SEED := 1
 const EXPOSURE := 1.0 / 280
 # In s, before a run that needs pictures and that nobody watches gives up.
 const LONGEST_WITHOUT_PICTURE := 10.0
+const LONGEST_FADE_MS := 1000
 const Controls := preload("res://scripts/controls.gd")
 const Tuning := preload("res://scripts/tuning.gd")
 
@@ -34,9 +35,14 @@ var controls: Controls
 
 var _pictures := 0
 var _without_picture := 0.0
+var _leaving := false
+var _exit_code := 0
+var _fading: WeakRef  # what plays the sound, until Godot has let go of it
+var _fading_since := 0
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=", true, 1)
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
@@ -77,6 +83,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if options.has("shot") or options.has("check"):
 		_expect_pictures(delta)
+	if _leaving:
+		if _fading == null or _fading.get_ref() == null or Time.get_ticks_msec() - _fading_since > LONGEST_FADE_MS:
+			get_tree().quit(_exit_code)
+		return
 	if running:
 		controls.send(host)
 		show_frame()
@@ -88,17 +98,36 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	match (event as InputEventKey).physical_keycode:
 		KEY_ESCAPE:
-			get_tree().quit()
+			leave()
 		KEY_F3:
 			smear = not smear
 			$Hud.show_note("Rozmazání země je %s." % ("zapnuté" if smear else "vypnuté"))
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		leave()
+
+
+# Ends the game once the sound has faded out. Only the audio thread lets go of a stopped sound, so what it still holds
+# when Godot ends is never freed.
+func leave(exit_code := 0) -> void:
+	if _leaving:
+		return
+	_leaving = true
+	_exit_code = exit_code
+	if sound.has_stream_playback():
+		_fading = weakref(sound.get_stream_playback())
+		_fading_since = Time.get_ticks_msec()
+		sound.stop()
+
+
 func _exit_tree() -> void:
 	sound.stop()
 	host.close()
-	# Godot may unload the extension right after this, while its audio thread still fades the sound out.
-	OS.delay_msec(80)
+	if not _leaving:
+		# Something else ends the game, and the audio thread may still fade the sound out.
+		OS.delay_msec(80)
 
 
 # Brings the scene to the latest state of the simulation.
@@ -177,4 +206,4 @@ func _fail(message: String) -> void:
 	printerr("Dust Trucks: ", message)
 	$Hud.show_error(message)
 	if options.has("shot") or options.has("check") or options.has("measure"):
-		get_tree().quit(1)
+		leave(1)

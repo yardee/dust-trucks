@@ -11,13 +11,13 @@ out="$build/shell-test"
 mkdir -p "$out"
 failed=0
 
-# check <name> <command...>   passes when the command does and Godot reports no error
+# check <name> <command...>   passes when the command does and Godot reports no error and no leak
 check() {
   local name="$1" log="$out/$1.log"
   shift
   "$@" >"$log" 2>&1
   local code=$?
-  if [ $code -eq 0 ] && ! grep -qE '^(SCRIPT |SHADER |USER )?ERROR' "$log"; then
+  if [ $code -eq 0 ] && ! grep -qE '^(SCRIPT |SHADER |USER )?ERROR|leaked at exit' "$log"; then
     printf 'ok    %-14s %s\n' "$name" "$(grep -vE '^WARNING|^ +at: ' "$log" | tail -n 1)"
   else
     printf 'FAIL  %-14s exit %d\n' "$name" $code
@@ -49,6 +49,8 @@ check host godot --headless --path "$project" --quit-after 1000 --script res://t
 rm -f "$out/tuning.json"
 check main godot --headless --path "$project" --quit-after 100000 --script res://tests/test_main.gd -- "--settings=$out/tuning.json"
 check tools godot --headless --path "$project" --quit-after 100000 --script res://tests/test_tools.gd -- "--settings=$out/tuning.json"
+check quit godot --headless --path "$project" --quit-after 100000 --script res://tests/test_quit.gd -- "--settings=$out/tuning.json"
+check close godot --headless --path "$project" --quit-after 100000 --script res://tests/test_quit.gd -- "--settings=$out/tuning.json" --close
 check sound godot --headless --path "$project" --quit-after 100000 --script res://tests/test_sound.gd -- "$data" "$out/data-diesel"
 check dirt godot --headless --path "$project" --quit-after 100000 --script res://tests/test_dirt.gd -- "$data"
 check flight godot --headless --path "$project" --quit-after 100000 --script res://tests/test_flight.gd -- "$data"

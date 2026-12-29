@@ -39,7 +39,8 @@ func _process(_delta: float) -> void:
 	print("%d ground tiles, %d triangles, %d draw calls" % [get_parent().terrain.get_drawn_tiles(),
 			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
-	get_tree().quit()
+	set_process(false)
+	get_parent().leave()
 
 
 func _print(what: String, values: PackedFloat32Array) -> void:

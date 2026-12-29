@@ -26,7 +26,13 @@ func _initialize() -> void:
 		# In the wrong order on purpose: the audio thread still asks for sound when the simulation goes away.
 		host.close()
 		await create_timer(0.02).timeout
+	var last: WeakRef = weakref(player.get_stream_playback())
 	player.stop()
+	for i in 100:
+		if last.get_ref() == null:
+			break
+		await create_timer(0.01).timeout
+	expect(last.get_ref() == null, "a stopped sound is released")
 
 	var original := engine(data)
 	expect(original == engine(data), "the same vehicle sounds the same")
