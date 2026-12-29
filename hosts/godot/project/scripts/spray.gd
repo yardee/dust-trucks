@@ -4,6 +4,7 @@ extends Node3D
 const MUD := preload("res://shaders/spray_mud.gdshader")
 const DUST := preload("res://shaders/spray_dust.gdshader")
 const TORN_MUD := preload("res://textures/spray.png")
+const SOIL_NOISE := preload("res://textures/soil_noise.png")
 const MOST_MUD := 12000
 const MOST_DUST := 1200
 
@@ -18,6 +19,7 @@ func setup(host: DtHost, dirt: DtDirt, noise: ImageTexture3D) -> void:
 	_host = host
 	_dirt = dirt
 	spray.setup(_cloud(MUD, MOST_MUD, noise), _cloud(DUST, MOST_DUST, noise))
+	spray.set_noise(SOIL_NOISE.get_image())
 
 
 # The light of the scene, because the engine does not light the spray.

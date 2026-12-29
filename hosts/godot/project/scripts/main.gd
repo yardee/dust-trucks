@@ -218,8 +218,9 @@ func _remember_ground() -> void:
 	map.clear_mipmaps()
 	terrain.set_look("untouched", ImageTexture.create_from_image(map))
 	terrain.set_look("map_origin", far_material.get_shader_parameter("map_origin"))
-	terrain.set_look("map_cell", float(far_material.get_shader_parameter("tile_size"))
-			/ int(far_material.get_shader_parameter("tile_cells")))
+	var cell := float(far_material.get_shader_parameter("tile_size")) / int(far_material.get_shader_parameter("tile_cells"))
+	terrain.set_look("map_cell", cell)
+	$Truck.spray.spray.set_ground(map, far_material.get_shader_parameter("map_origin"), cell)
 
 
 func _add_tool(path: String) -> void:
