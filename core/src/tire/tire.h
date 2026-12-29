@@ -34,10 +34,11 @@ struct TireParams {
 
   float bearing = 1.1f;       // strength under a tyre relative to the plate test in the material file
   float fresh_strength = 3.2f;// extra strength of soil that had no time to give way
-  float settle_time = 0.07f;    // s
+  float settle_time = 0.05f;    // s
   float sink_damping = 6000;  // Pa s/m
   float sink_viscosity = 25;  // 1/m, share of the material's viscosity
-  float slip_sinkage = 0;     // fallback model, loss of strength per m/s of slip
+  float slip_sinkage = 0;     // loss of strength per m/s of slip
+  float churn_speed = 0;      // m/s over the ground at which that loss is complete, 0 = always
 
   float lift = 0.08f, plough_drag = 0.09f;  // of the dynamic pressure
   float plough_speed = 35;                  // m/s, above it the ploughing drag levels off

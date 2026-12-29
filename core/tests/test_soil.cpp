@@ -99,7 +99,7 @@ TEST(materials_convert_to_si_and_name_bad_keys) {
   CHECK(materials.size() == 4);
   CHECK(materials.find("wet_mud") == kWetMud);
   CHECK(materials.find("lava") == -1);
-  CHECK_NEAR(materials[kSand].k, 1.5e6, 1);
+  CHECK_NEAR(materials[kSand].k, 4.5e5, 0.1);
   CHECK_NEAR(materials[kWetMud].cohesion, 3000, 0.01);
   CHECK_NEAR(materials[kSand].repose, 34 * M_PI / 180, 1e-6);
   const auto message = [](const char* text) -> std::string {

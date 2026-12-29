@@ -35,6 +35,8 @@ constexpr Property kProperties[] = {
     {"wheel", "width_m", FIELD(tire.width), 1, 0.15f, 0.6f, false},
     {"wheel", "wet_grip", FIELD(tire.wet_grip), 1, 0, 8, false},
     {"wheel", "packed_loss", FIELD(tire.packed_loss), 1, 0, 1, false},
+    {"wheel", "slip_sinkage", FIELD(tire.slip_sinkage), 1, 0, 2, false},
+    {"wheel", "churn_speed", FIELD(tire.churn_speed), 1, 0, 10, false},
     {"suspension", "travel_m", FIELD(suspension.travel), 1, 0.1f, 0.8f, false},
     {"suspension", "spring_kn_m", FIELD(suspension.spring), 1000, 5, 500, true},
     {"suspension", "progression", FIELD(suspension.progression), 1, 0, 5, true},

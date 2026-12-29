@@ -11,8 +11,8 @@
   "lane_loose_m": 0.015,
   "moisture": 0.06,
   "roughness_m": 0.008,
-  "crest_height_m": 1.0,
-  "crest_spacing_m": 60,
+  "crest_height_m": 1.4,
+  "crest_spacing_m": 50,
   "field": {
     "width_m": 30,
     "length_m": 200,

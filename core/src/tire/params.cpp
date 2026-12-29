@@ -28,6 +28,7 @@ constexpr Slider kSliders[] = {
     {"tire.sink_damping", &TireParams::sink_damping, 1, 100, 20000},
     {"tire.sink_viscosity", &TireParams::sink_viscosity, 1, 0, 100},
     {"tire.slip_sinkage", &TireParams::slip_sinkage, 1, 0, 2},
+    {"tire.churn_speed", &TireParams::churn_speed, 1, 0, 10},
     {"tire.lift", &TireParams::lift, 1, 0, 0.5f},
     {"tire.plough_drag", &TireParams::plough_drag, 1, 0, 0.5f},
     {"tire.plough_speed", &TireParams::plough_speed, 1, 3, 60},

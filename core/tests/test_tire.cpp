@@ -713,6 +713,30 @@ TEST(slip_sinkage_fallback_sinks_deeper) {
   CHECK(sink(0.5f) > sink(0) + 0.02);
 }
 
+TEST(rolling_wheelspin_churns_the_soil_but_gentle_slip_does_not) {
+  const auto sink = [](double kmh, float amount, float churn_speed, double slip) {
+    Rig rig(Ground(kWetMud, 0.5f));
+    rig.params.dig_efficiency = 0;
+    rig.params.slip_sinkage = amount;
+    rig.params.churn_speed = churn_speed;
+    rig.go(kmh);
+    rig.omega = static_cast<float>((kmh / 3.6 + slip) / rig.params.radius);
+    rig.drive = Rig::Drive::kSpin;
+    rig.run(1.5);
+    double sum = 0;
+    rig.run(0.5, [&] { sum += rig.state.sinkage; });
+    return sum / 480;
+  };
+  const double plain = sink(10, 0, 0, 5), spun = sink(10, 0.4f, 2, 5);
+  const double gentle = sink(10, 0.4f, 2, 0.5) - sink(10, 0, 0, 0.5);
+  const double standing = sink(0, 0.4f, 2, 5) - sink(0, 0, 0, 5);
+  std::printf("  5 m/s of slip at 10 km/h: %.1f cm, %.1f churned; 0.5 m/s adds %.1f cm; on the spot adds %.1f cm\n",
+              100 * plain, 100 * spun, 100 * gentle, 100 * standing);
+  CHECK(spun > plain + 0.05);
+  CHECK(gentle < 0.02);
+  CHECK_NEAR(standing, 0, 0.005);
+}
+
 TEST(substep_is_fast_enough) {
   for (const double slip : {0.0, 8.0}) {
     Rig rig(Ground(kWetMud, 0.5f));

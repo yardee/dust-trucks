@@ -333,8 +333,11 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
 
   const float stiffness = params.pressure * params.carcass;
   const float fresh = 1 + params.fresh_strength * std::exp(-state.contact_time / params.settle_time);
-  const SoilState soil_state{params, params.bearing * fresh / (1 + params.slip_sinkage * state.slip_speed),
-                             speed * speed};
+  // Gentle slip shears the soil without churning it. What a wheel throws out on the spot is part of the digging.
+  const float churning = state.slip_speed * state.slip_speed / (state.slip_speed + params.dig_threshold) *
+                         (params.churn_speed > 0 ? saturate(speed / params.churn_speed) : 1);
+  const float churned = 1 / (1 + params.slip_sinkage * churning);
+  const SoilState soil_state{params, params.bearing * fresh * churned, speed * speed};
 
   // Soil in the lane ahead is lower than the ground beside it when the wheel follows a rut.
   const float lane = std::clamp(around.lane - around.at(heading * Footprint::kLaneAhead, 0), -1.0f, 0.3f);
