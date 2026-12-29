@@ -38,6 +38,13 @@ var _metal := _material(Color(0.42, 0.42, 0.43), 0.38, 0.9)
 var _spring := _coated(Color(0.62, 0.05, 0.03), 0.4, 0.1)
 
 
+func _exit_tree() -> void:
+	# The game may end before the truck is built.
+	for part: Node in [dirt, spray]:
+		if part.get_parent() == null:
+			part.free()
+
+
 # `vehicle` is the content of the vehicle file, which gives the sizes. The origin of the body is the centre of mass.
 func build(source: DtHost, vehicle: Dictionary) -> void:
 	host = source

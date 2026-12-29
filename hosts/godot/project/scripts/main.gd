@@ -32,7 +32,10 @@ var options := {}
 var running := false
 var smear := true  # whether fast ground is blurred
 var controls: Controls
+var waits_for_pictures := DisplayServer.get_name() != "headless"
 
+var _next: Callable  # the step of the start that waits for a picture
+var _seen := 0       # pictures when it began to wait
 var _pictures := 0
 var _without_picture := 0.0
 var _leaving := false
@@ -47,8 +50,27 @@ func _ready() -> void:
 		var parts := argument.trim_prefix("--").split("=", true, 1)
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	smear = options.get("smear", "on") != "off"
-	var data: String = options.get("data", ProjectSettings.globalize_path("res://").path_join("../../../data").simplify_path())
 	host.failed.connect(_fail)
+	if options.has("shot") or options.has("check"):
+		_load()
+		return
+	$Hud.show_loading()
+	# The text needs no new shaders, so it is there while those of the scene are made.
+	get_viewport().disable_3d = true
+	_after_picture(_load)
+
+
+func _after_picture(step: Callable) -> void:
+	if waits_for_pictures:
+		_seen = Engine.get_frames_drawn()
+		_next = step
+	else:
+		step.call()
+
+
+func _load() -> void:
+	get_viewport().disable_3d = false
+	var data: String = options.get("data", ProjectSettings.globalize_path("res://").path_join("../../../data").simplify_path())
 	if not host.open(data, WORLD, VEHICLE, SEED):
 		_fail(host.get_last_error())
 		return
@@ -70,23 +92,32 @@ func _ready() -> void:
 	elif options.has("check"):
 		_add_tool("res://tests/%s_check.gd" % options["check"])
 	else:
-		if options.has("measure"):
-			_add_tool("res://scripts/measure.gd")
-		sound.stream = host.make_sound()
-		sound.play()
-		if host.start():
-			running = true
-		else:
-			_fail(host.get_last_error())
+		_after_picture(_start)
+
+
+func _start() -> void:
+	$Hud.hide_loading()
+	if options.has("measure"):
+		_add_tool("res://scripts/measure.gd")
+	sound.stream = host.make_sound()
+	sound.play()
+	if host.start():
+		running = true
+	else:
+		_fail(host.get_last_error())
 
 
 func _process(delta: float) -> void:
-	if options.has("shot") or options.has("check"):
+	if options.has("shot") or options.has("check") or (options.has("measure") and waits_for_pictures):
 		_expect_pictures(delta)
 	if _leaving:
 		if _fading == null or _fading.get_ref() == null or Time.get_ticks_msec() - _fading_since > LONGEST_FADE_MS:
 			get_tree().quit(_exit_code)
 		return
+	if _next.is_valid() and Engine.get_frames_drawn() > _seen:
+		var step := _next
+		_next = Callable()
+		step.call()
 	if running:
 		controls.send(host)
 		show_frame()

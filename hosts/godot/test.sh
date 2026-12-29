@@ -1,5 +1,5 @@
 #!/bin/bash
-# hosts/godot/test.sh   Tests of the Godot shell. Opens three windows for a few seconds each.
+# hosts/godot/test.sh   Tests of the Godot shell. Opens four windows for a few seconds each.
 # WINDOWS=0 leaves out what needs a window.
 # FULL_SCREEN=1 also switches to the full screen and back, which takes the whole screen for two seconds.
 set -uo pipefail
@@ -49,6 +49,7 @@ check host godot --headless --path "$project" --quit-after 1000 --script res://t
 rm -f "$out/tuning.json"
 check main godot --headless --path "$project" --quit-after 100000 --script res://tests/test_main.gd -- "--settings=$out/tuning.json"
 check tools godot --headless --path "$project" --quit-after 100000 --script res://tests/test_tools.gd -- "--settings=$out/tuning.json"
+check loading godot --headless --path "$project" --quit-after 100000 --script res://tests/test_loading.gd -- "--settings=$out/tuning.json"
 check quit godot --headless --path "$project" --quit-after 100000 --script res://tests/test_quit.gd -- "--settings=$out/tuning.json"
 check close godot --headless --path "$project" --quit-after 100000 --script res://tests/test_quit.gd -- "--settings=$out/tuning.json" --close
 check sound godot --headless --path "$project" --quit-after 100000 --script res://tests/test_sound.gd -- "$data" "$out/data-diesel"
@@ -65,6 +66,8 @@ chmod +x "$out/idle/godot"
 echo old >"$out/none.png"
 check no_picture refuses "no picture was made" env "PATH=$out/idle:$PATH" "$repository/tools/godot_shot.sh" "$out/drive.rec" 1 "$out/none.png"
 if [ "${WINDOWS:-1}" != 0 ]; then
+  check first_picture godot --path "$project" --quit-after 3000 --resolution 960x540 --audio-driver Dummy \
+    --script res://tests/test_loading.gd -- "--settings=$out/tuning.json"
   rm -f "$out/shot.png"
   check shot "$repository/tools/godot_shot.sh" "$out/drive.rec" "$length" "$out/shot.png"
   check shot_hash same_hash "$out/shot.log" "$hash_end"

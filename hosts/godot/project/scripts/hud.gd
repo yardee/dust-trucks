@@ -43,6 +43,7 @@ var fps := Label.new()
 var hint := RichTextLabel.new()
 var note := Label.new()
 var message := Label.new()
+var loading := ColorRect.new()
 
 var _limit := 6500.0
 var _mode_before := Window.MODE_MAXIMIZED
@@ -114,7 +115,16 @@ func show_note(text: String) -> void:
 	_note_left = NOTE_SECONDS
 
 
+func show_loading() -> void:
+	loading.visible = true
+
+
+func hide_loading() -> void:
+	loading.visible = false
+
+
 func show_error(text: String) -> void:
+	hide_loading()
 	message.text = "Hra se zastavila.\n" + text
 	message.visible = true
 
@@ -165,6 +175,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if loading.visible:
+		return
 	_hint_left = maxf(_hint_left - delta, 0)
 	_note_left = maxf(_note_left - delta, 0)
 	hint.get_parent().modulate.a = minf(_hint_left / FADE_SECONDS, 1)
@@ -316,6 +328,20 @@ func _build_texts(page: Control) -> void:
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.visible = false
 	page.add_child(message)
+
+	loading.color = DARK
+	loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading.visible = false
+	# Over everything, also over what is added later.
+	loading.z_index = 1
+	page.add_child(loading)
+	var text := Label.new()
+	text.text = "Načítání…"
+	_dress(text, _text_font, 26, INK)
+	text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	loading.add_child(text)
 
 
 func _dress(label: Label, font: Font, font_size: int, color: Color) -> void:
