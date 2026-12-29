@@ -1,16 +1,27 @@
 {
   "name": "test_area",
   "base_material": "gravel",
+  "width_m": 240,
+  "length_m": 900,
   "straight_m": 600,
+  "turn_radius_m": 60,
+  "lane_m": 12,
   "run_up_m": 150,
+  "loose_m": 0.04,
+  "lane_loose_m": 0.015,
+  "moisture": 0.06,
+  "roughness_m": 0.008,
+  "crest_height_m": 1.0,
+  "crest_spacing_m": 60,
   "field": {
     "width_m": 30,
     "length_m": 200,
+    "ramp_m": 3,
     "zones": [
-      { "kind": "wet_mud", "length_m": 60, "depth_m": 0.5 },
-      { "kind": "firm_mud", "length_m": 45 },
-      { "kind": "sand", "length_m": 45 },
-      { "kind": "rocks", "length_m": 50, "count": 40, "min_size_m": 0.1, "max_size_m": 0.6 }
+      { "kind": "wet_mud", "length_m": 60, "depth_m": 0.5, "moisture": 0.35 },
+      { "kind": "firm_mud", "length_m": 45, "depth_m": 0.4, "moisture": 0.18 },
+      { "kind": "sand", "length_m": 45, "depth_m": 0.5, "moisture": 0.08 },
+      { "kind": "rocks", "length_m": 50, "count": 48, "min_size_m": 0.1, "max_size_m": 0.6 }
     ]
   }
 }
