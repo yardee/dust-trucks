@@ -2,8 +2,8 @@
 
   scons [build_dir=build/<name>] [areas=base,soil,...] [mode=release|debug|asan]
 
-An area is a folder in core/src with an optional core/tests/test_<area>.cpp. A test without such
-a folder (test_api, test_feel) works through the C interface and needs the whole core.
+An area is a folder in core/src with an optional core/tests/test_<area>.cpp. The area sim and a test
+without such a folder (test_api, test_feel) work through the C interface and need the whole core.
 """
 from pathlib import Path
 
@@ -29,7 +29,7 @@ if unknown:
     print("unknown area:", ", ".join(unknown))
     Exit(2)
 
-whole_core = not requested or any(a not in source_areas for a in requested)
+whole_core = not requested or any(a == "sim" or a not in source_areas for a in requested)
 library_areas = source_areas if whole_core else requested
 selected_tests = [a for a in test_areas if not requested or a in requested]
 
@@ -48,12 +48,14 @@ mode_flags = {
     "asan": ["-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"],
 }[env["mode"]]
 env.Replace(CC="clang", CXX="clang++", LINK="clang++")
+# The oldest system Godot 4.8 runs on. An engine module warns when the core is built for a newer one than its own.
+macos_target = "-mmacosx-version-min=13.0"
 env.Append(
     CPPPATH=["#core/include", "#core/src"],
     # Contracted multiply-adds differ between build modes and would change the state hash.
-    CCFLAGS=["-arch", "arm64", "-Wall", "-ffp-contract=off"] + mode_flags,
+    CCFLAGS=["-arch", "arm64", macos_target, "-Wall", "-ffp-contract=off"] + mode_flags,
     CXXFLAGS=["-std=c++20", "-Wextra"],
-    LINKFLAGS=["-arch", "arm64"] + [f for f in mode_flags if f.startswith("-fsanitize")],
+    LINKFLAGS=["-arch", "arm64", macos_target] + [f for f in mode_flags if f.startswith("-fsanitize")],
 )
 
 
