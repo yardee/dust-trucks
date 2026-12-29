@@ -1,0 +1,25 @@
+#!/bin/bash
+# tools/godot_shot.sh <recording> <seconds> <png> [--view=side|wheel|back|front|top] [--size=1600x900]
+# Replays a recording up to a moment in a window that closes by itself, saves the picture and prints the state hash.
+set -euo pipefail
+if [ $# -lt 3 ]; then
+  sed -n 2,3p "$0"
+  exit 2
+fi
+absolute() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
+recording="$(absolute "$1")" seconds="$2" picture="$(absolute "$3")"
+shift 3
+size=1600x900
+arguments=()
+for argument in "$@"; do
+  case "$argument" in
+    --size=*) size="${argument#--size=}" ;;
+    *) arguments+=("$argument") ;;
+  esac
+done
+repository="$(cd "$(dirname "$0")/.." && pwd)"
+source "$repository/hosts/godot/prepare.sh"
+mkdir -p "$(dirname "$picture")"
+# The limit on pictures closes the window when a script does not even load.
+godot --path "$project" --quit-after 3000 --resolution "$size" --audio-driver Dummy -- \
+  "--replay=$recording" "--seconds=$seconds" "--shot=$picture" ${arguments[@]+"${arguments[@]}"}

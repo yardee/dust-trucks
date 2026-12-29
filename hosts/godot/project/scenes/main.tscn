@@ -1,0 +1,121 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="main"]
+[ext_resource type="Script" path="res://scripts/truck.gd" id="truck"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="hud"]
+[ext_resource type="Shader" path="res://shaders/ground_tile.gdshader" id="tile_shader"]
+[ext_resource type="Shader" path="res://shaders/ground_far.gdshader" id="far_shader"]
+[ext_resource type="Shader" path="res://shaders/clod.gdshader" id="clod_shader"]
+
+[sub_resource type="ShaderMaterial" id="tile_material"]
+shader = ExtResource("tile_shader")
+
+[sub_resource type="ShaderMaterial" id="far_material"]
+shader = ExtResource("far_shader")
+
+[sub_resource type="ShaderMaterial" id="clod_material"]
+shader = ExtResource("clod_shader")
+
+[sub_resource type="SphereMesh" id="clod_mesh"]
+material = SubResource("clod_material")
+radius = 1.0
+height = 2.0
+radial_segments = 7
+rings = 4
+
+[sub_resource type="MultiMesh" id="clods"]
+transform_format = 1
+use_custom_data = true
+instance_count = 6000
+visible_instance_count = 0
+mesh = SubResource("clod_mesh")
+
+[sub_resource type="StandardMaterial3D" id="rock_material"]
+albedo_color = Color(0.36, 0.34, 0.31, 1)
+roughness = 0.85
+
+[sub_resource type="SphereMesh" id="rock_mesh"]
+material = SubResource("rock_material")
+radius = 1.0
+height = 2.0
+radial_segments = 24
+rings = 12
+
+[sub_resource type="MultiMesh" id="rocks"]
+transform_format = 1
+mesh = SubResource("rock_mesh")
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_material"]
+sky_top_color = Color(0.29, 0.42, 0.6, 1)
+sky_horizon_color = Color(0.72, 0.74, 0.74, 1)
+ground_bottom_color = Color(0.2, 0.17, 0.13, 1)
+ground_horizon_color = Color(0.72, 0.74, 0.74, 1)
+sun_angle_max = 4.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_material")
+
+[sub_resource type="Environment" id="environment"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+tonemap_mode = 4
+fog_enabled = true
+fog_light_color = Color(0.7, 0.72, 0.73, 1)
+fog_density = 0.0012
+fog_sky_affect = 0.0
+
+[node name="Main" type="Node3D"]
+script = ExtResource("main")
+
+[node name="Host" type="DtHost" parent="."]
+
+[node name="Terrain" type="DtTerrain" parent="."]
+tile_material = SubResource("tile_material")
+far_material = SubResource("far_material")
+
+[node name="Clods" type="DtClods" parent="."]
+multimesh = SubResource("clods")
+
+[node name="Rocks" type="MultiMeshInstance3D" parent="."]
+multimesh = SubResource("rocks")
+
+[node name="Truck" type="Node3D" parent="."]
+script = ExtResource("truck")
+
+[node name="Camera" type="Camera3D" parent="."]
+near = 0.08
+far = 3000.0
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.5, -0.3536, 0.7906, 0, 0.9129, 0.4082, -0.866, -0.2041, 0.4564, 0, 20, 0)
+light_color = Color(1, 0.93, 0.82, 1)
+light_energy = 1.7
+shadow_enabled = true
+directional_shadow_max_distance = 90.0
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("environment")
+
+[node name="Sound" type="AudioStreamPlayer" parent="."]
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("hud")
+
+[node name="Text" type="Label" parent="Hud"]
+offset_left = 24.0
+offset_top = 16.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
+
+[node name="Message" type="Label" parent="Hud"]
+visible = false
+anchors_preset = 14
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+horizontal_alignment = 1
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 34

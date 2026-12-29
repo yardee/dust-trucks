@@ -1,0 +1,50 @@
+#!/bin/bash
+# hosts/godot/test.sh   Tests of the Godot shell. Opens two windows for a few seconds each.
+# WINDOWS=0 leaves out what needs a window.
+set -uo pipefail
+repository="$(cd "$(dirname "$0")/../.." && pwd)"
+( set -e; source "$repository/hosts/godot/prepare.sh" ) || { echo "build failed"; exit 1; }
+source "$repository/hosts/godot/prepare.sh"
+data="$repository/data"
+out="$build/shell-test"
+mkdir -p "$out"
+failed=0
+
+# check <name> <command...>   passes when the command does and Godot reports no error
+check() {
+  local name="$1" log="$out/$1.log"
+  shift
+  "$@" >"$log" 2>&1
+  local code=$?
+  if [ $code -eq 0 ] && ! grep -qE '^(SCRIPT |SHADER |USER )?ERROR' "$log"; then
+    printf 'ok    %-14s %s\n' "$name" "$(grep -vE '^WARNING|^ +at: ' "$log" | tail -n 1)"
+  else
+    printf 'FAIL  %-14s exit %d\n' "$name" $code
+    sed 's/^/      /' "$log" | head -n 40
+    failed=1
+  fi
+}
+
+same_hash() {  # <log of a Godot run> <hash without an engine>
+  if grep -q "state hash $2 " "$1"; then echo "$2"; else echo "expected $2, got: $(grep 'state hash' "$1")"; false; fi
+}
+
+clang -std=c11 -Wall -Werror -O2 -arch arm64 -I"$repository/core/include" "$repository/hosts/godot/tests/drive.c" \
+  "$build/libdt_core.a" -lc++ -o "$out/drive" || exit 1
+length="$("$out/drive" record "$data" "$out/drive.rec")" || exit 1
+hash_5="$("$out/drive" hash "$data" "$out/drive.rec" 5)" || exit 1
+hash_end="$("$out/drive" hash "$data" "$out/drive.rec" "$length")" || exit 1
+
+check host godot --headless --path "$project" --quit-after 1000 --script res://tests/test_host.gd -- "$data" "$out/drive.rec"
+check main godot --headless --path "$project" --quit-after 100000 --script res://tests/test_main.gd
+check host_hash same_hash "$out/host.log" "$hash_5"
+if [ "${WINDOWS:-1}" != 0 ]; then
+  rm -f "$out/shot.png"
+  check shot "$repository/tools/godot_shot.sh" "$out/drive.rec" "$length" "$out/shot.png"
+  check shot_hash same_hash "$out/shot.log" "$hash_end"
+  check picture test -s "$out/shot.png"
+  check holes godot --path "$project" --quit-after 3000 --resolution 960x540 --audio-driver Dummy -- \
+    "--replay=$out/drive.rec" "--seconds=$length" --check=holes "--save=$out/holes.png"
+fi
+[ $failed -eq 0 ] && echo "all shell tests passed"
+exit $failed

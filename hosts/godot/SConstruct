@@ -1,0 +1,61 @@
+"""Builds the Godot extension together with the core library it links.
+
+  scons -C hosts/godot [build_dir=build/<name>] [target=template_debug|template_release]
+
+The core comes from the SConstruct in the repository root, so every host runs the same machine code and gives the
+same state hash. godot-cpp is used as tools/fetch_godot_cpp.sh and its own SConstruct have left it.
+"""
+import os
+import subprocess
+from pathlib import Path
+
+variables = Variables()
+variables.AddVariables(
+    ("build_dir", "output folder for objects and the core library, relative to the repository", "build/godot"),
+    EnumVariable("target", "the editor and `godot --path` load template_debug", "template_debug",
+                 allowed_values=("template_debug", "template_release")),
+)
+env = Environment(variables=variables, tools=["clang", "clang++", "applelink"], ENV={"PATH": os.environ["PATH"]})
+Help(__doc__ + variables.GenerateHelpText(env))
+if variables.UnknownVariables():
+    print("unknown option:", ", ".join(variables.UnknownVariables()))
+    Exit(2)
+
+here = Path(Dir("#").abspath)
+root = here.parent.parent
+build = (root / env["build_dir"]).resolve()
+bindings = root / "third_party/godot-cpp"
+target = env["target"]
+bindings_library = bindings / f"bin/libgodot-cpp.macos.{target}.arm64.a"
+if not bindings_library.is_file():
+    print(f"{bindings_library.relative_to(root)} is missing. Run tools/fetch_godot_cpp.sh and then")
+    print(f"scons -C third_party/godot-cpp platform=macos arch=arm64 api_version=4.8 target={target}")
+    Exit(1)
+
+build.mkdir(parents=True, exist_ok=True)
+SConsignFile(str(build / ".sconsign-godot"))
+
+core_library = build / "libdt_core.a"
+if not GetOption("clean") and not GetOption("no_exec"):
+    # Run on every build: only the root SConstruct knows what the library depends on.
+    core = subprocess.run(["scons", "-C", str(root), "-Q", "-s", "-j", str(GetOption("num_jobs")), f"build_dir={build}",
+                           str(core_library)])
+    if core.returncode != 0:
+        Exit(core.returncode)
+
+env.Replace(CC="clang", CXX="clang++", LINK="clang++", SHLINK="clang++", SHLIBSUFFIX=".dylib")
+env.Append(
+    CPPPATH=["src", str(root / "core/include"), str(bindings / "include"), str(bindings / "gen/include")],
+    # The defines have to match those the bindings were compiled with.
+    CPPDEFINES=["GDEXTENSION", "MACOS_ENABLED", "UNIX_ENABLED", "THREADS_ENABLED", "NDEBUG"]
+    + (["DEBUG_ENABLED"] if target == "template_debug" else []),
+    CCFLAGS=["-arch", "arm64", "-O2", "-g", "-Wall", "-Wextra", "-Wno-unused-parameter", "-fvisibility=hidden"],
+    CXXFLAGS=["-std=c++20", "-fno-exceptions"],
+    LINKFLAGS=["-arch", "arm64", "-Wl,-dead_strip"],
+)
+
+objects = [env.SharedObject(str(build / "obj/hosts/godot" / target / (source.stem + ".os")), str(source))
+           for source in sorted((here / "src").glob("*.cpp"))]
+extension = env.SharedLibrary(str(here / f"project/bin/libdust_trucks.{target}.dylib"), objects,
+                              LIBS=[File(str(core_library)), File(str(bindings_library))], SHLIBPREFIX="")
+Default(extension)
