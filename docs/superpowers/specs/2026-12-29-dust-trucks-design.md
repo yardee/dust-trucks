@@ -167,7 +167,7 @@ Podle očekávaného přínosu:
 2. Záběr kamery se s rychlostí plynule rozšiřuje z asi 62° na 78°.
 3. Kamera je nízko, sleduje auto s pružným zpožděním a drží klidný horizont. Druhý pohled je z kapoty.
 4. Detail těsně u stopy: kameny, tráva, větve, koleje, místy úzké průjezdy.
-5. Zvuk motoru, větru, kamínků a podvozku podle skutečného stavu auta.
+5. Zvuk motoru, větru, kamínků a podvozku podle skutečného stavu auta. Každé auto má vlastní motor: závodní speciál dvanáctiválec **[zadání]**, bugina plochý čtyřválec a náklaďák řadový šestiválec diesel (návrh). Popis motorů je v `data/engine_sounds.json`.
 6. Rozmazání pohybu a otřesy jsou slabé a dají se vypnout.
 
 ## 10. Vzhled auta a bahna
