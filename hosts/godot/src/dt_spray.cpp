@@ -383,7 +383,7 @@ void DtSpray::splash(Step &step) {
     if (filled < 0.1f) continue;
     const float v = std::min(step.speed, 20.0f), wall = saturate(step.speed / 14);
     const float per_meter = (i < 2 ? 280.0f : 140.0f) * filled * (0.35f + 0.65f * wall);
-    for (int n = count_of(splashed_[i], std::min(per_meter * step.speed, 4800.0f), step.dt); n > 0; --n) {
+    for (int n = count_of(splashed_[i], std::min(per_meter * step.speed, 3200.0f), step.dt); n > 0; --n) {
       Piece p;
       p.birth = static_cast<float>(time_) - step.dt * random();
       const float side = random() < 0.5f ? -1.0f : 1.0f, strong = 1 - random() * random();
@@ -391,9 +391,9 @@ void DtSpray::splash(Step &step) {
                    ahead * between(-0.15f, 0.25f) + Vector3(0, between(0, 0.05f), 0);
       p.velocity = ahead * v * between(0.25f, 0.7f) + across * side * v * strong * between(0.25f, 0.45f + 0.25f * wall) +
                    Vector3(0, v * strong * between(0.10f, 0.16f + 0.24f * wall) + 0.4f, 0) + around(0.05f * v);
-      const bool sheet = random() < 0.25f;
+      const bool sheet = random() < 0.22f;
       p.kind = sheet ? KIND_WATER_SHEET : KIND_WATER;
-      p.size = sheet ? between(0.12f, 0.22f + 0.14f * wall) : between(0.003f, 0.010f);
+      p.size = sheet ? between(0.12f, 0.22f + 0.14f * wall) : between(0.0025f, 0.0085f);
       p.drag = sheet ? between(0.045f, 0.09f) : drag_of(p.size);
       if (sheet) p.death = p.birth + between(0.25f, 0.55f);
       p.seed = random();

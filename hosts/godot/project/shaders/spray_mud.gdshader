@@ -44,7 +44,7 @@ void vertex() {
 	float gone = 0.0;
 	float length_;
 	if (card > 0.5) {
-		length_ = width * mix(1.15, mix(2.0, 2.6, water), sideways) + speed * 0.003;
+		length_ = width * mix(1.15, mix(2.0, 1.7, water), sideways) + speed * 0.003;
 		float covers = length_ / max(away, 0.01);
 		opacity = smoothstep(0.0, 0.04, f.share) * smoothstep(1.0, 0.45, f.share) * smoothstep(0.75, 0.30, covers) * smoothstep(1.0, 2.6, away);
 		// Haze is what makes a cloud look like dust.
@@ -54,7 +54,7 @@ void vertex() {
 		// A drop thinner than a pixel is a pixel that is partly covered.
 		width = max(width, away * 0.0006);
 		opacity = min(grown * grown / (width * width) * 1.4, 1.0) * smoothstep(1.6, 3.8, away);
-		length_ = width * 1.15 + min(speed * mix(0.0016, 0.004, water), grown * mix(2.2, 6.0, water));
+		length_ = width * 1.15 + min(speed * mix(0.0016, 0.0012, water), grown * mix(2.2, 1.6, water));
 	}
 	VERTEX = f.alive && opacity > 0.02 ? center + along * (UV.x * 2.0 - 1.0) * length_ + beside * (UV.y * 2.0 - 1.0) * width : vec3(0.0, 0.0, 10.0);
 	tint = COLOR;
