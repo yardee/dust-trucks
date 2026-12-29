@@ -190,7 +190,8 @@ void Synth::control_wheel(int index, const AudioState& state) {
   const float depth = std::min(sinkage / 0.25f, 1.3f);
   const float churn = mud * std::min(dig, 1.5f) * depth * std::min(press, 1.0f);
   wheel.churn.aim(1.05f * churn * mix_.mud, soon);
-  wheel.churn_filter.tune(330 + 12 * slip, 0.8f, rate_);
+  wheel.churn_hz += (330 + 12 * slip - wheel.churn_hz) * soon;
+  wheel.churn_filter.tune(wheel.churn_hz, 0.8f, rate_);
   wheel.wet_filter.tune(1500, 0.7f, rate_);
 
   if (chance(26 * churn)) {

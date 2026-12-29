@@ -58,7 +58,7 @@ class Synth {
   struct Wheel {
     std::array<float, kMaterials> share{};
     dsp::Smooth roll, churn, lug_hz, lug_depth;
-    float hz = 0, lug_phase = 0, lug_strength = 0;
+    float hz = 0, churn_hz = 0, lug_phase = 0, lug_strength = 0;
     dsp::Filter roll_filter, churn_filter, wet_filter;
     float seen_release = 0;
   };

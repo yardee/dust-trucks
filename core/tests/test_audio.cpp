@@ -1,6 +1,8 @@
 #include "test.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
 #include <new>
 #include <numbers>
@@ -102,13 +104,68 @@ double band_db(const std::vector<float>& x, double low, double high, int rate = 
   return 10 * std::log10(power / (static_cast<double>(x.size()) / static_cast<double>(count)));
 }
 
-// A step or a corner stands out in the third difference, smooth sound does not.
-double roughest(const std::vector<float>& x, size_t from, size_t to) {
-  double worst = 0;
-  for (size_t i = std::max<size_t>(from, 3); i < std::min(to, x.size()); ++i) {
-    worst = std::max(worst, std::abs(double{x[i]} - 3 * double{x[i - 1]} + 3 * double{x[i - 2]} - x[i - 3]));
+double rms(const std::vector<float>& x) {
+  double sum = 0;
+  for (const float v : x) sum += double{v} * v;
+  return std::sqrt(sum / static_cast<double>(x.size()));
+}
+
+struct Layer {
+  const char* name;
+  float AudioMix::* level;
+};
+constexpr Layer kLayers[] = {{"engine", &AudioMix::engine}, {"tire", &AudioMix::tire}, {"mud", &AudioMix::mud},
+                             {"gravel", &AudioMix::gravel}, {"wind", &AudioMix::wind}, {"impacts", &AudioMix::impacts}};
+constexpr double kAudible = 1e-3;
+constexpr double kClick = 0.1;  // of the level
+
+// How steeply a change sets in: 1 = the sound departs by its own level within one control block.
+struct Onset {
+  double level;  // of the louder of the two sounds
+  double plain, with_click;
+};
+
+// Two equal synths play one layer and only one gets the change, so what both play cannot hide a click.
+Onset onset(const Layer& layer, const AudioState& from, const AudioState& to) {
+  constexpr int kBlock = dsp::kControlSamples, kRate = 48000, kMoments = 15;
+  constexpr double kBlockSeconds = double{kBlock} / kRate;
+  AudioMix mix{1, 0, 0, 0, 0, 0, 0};
+  mix.*layer.level = 1;
+  Synth synth;
+  synth.set_mix(mix);
+  std::vector<float> settling, before, after;
+  render(synth, from, 0.5, settling, kRate, kBlock);
+  Synth changed = synth;
+  render(synth, from, 0.5, before, kRate, kBlock);
+  render(changed, to, 0.5, after, kRate, kBlock);
+  Onset result{std::max(rms(before), rms(after)), 0, 0};
+  if (result.level < kAudible) return result;
+
+  std::vector<double> plain, with_click;
+  for (int moment = 0; moment < kMoments; ++moment) {
+    render(synth, from, 37 * kBlockSeconds, settling, kRate, kBlock);
+    changed = synth;
+    before.clear();
+    after.clear();
+    render(synth, from, kBlockSeconds, before, kRate, kBlock);
+    render(changed, to, kBlockSeconds, after, kRate, kBlock);
+    const std::vector<float> a = mono(before), b = mono(after);
+    double steepest = 0, steepest_with_click = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+      const double departure = (double{b[i]} - a[i]) / result.level;
+      const double blocks = static_cast<double>(i + 1) / kBlock;
+      steepest = std::max(steepest, std::abs(departure) / blocks);
+      steepest_with_click = std::max(steepest_with_click, std::abs(departure + kClick) / blocks);
+    }
+    plain.push_back(steepest);
+    with_click.push_back(steepest_with_click);
   }
-  return worst;
+  // The median, because now and then the change also starts or drops a grain and the noise of the two parts ways.
+  std::sort(plain.begin(), plain.end());
+  std::sort(with_click.begin(), with_click.end());
+  result.plain = plain[kMoments / 2];
+  result.with_click = with_click[kMoments / 2];
+  return result;
 }
 
 double peak(const std::vector<float>& x) {
@@ -163,30 +220,41 @@ TEST(no_clicks_on_state_change) {
       {"wheelspin", bogged(5000, 1, 0, 0, kWetMud), bogged(5000, 1, 14, 0.35f, kWetMud)},
       {"take-off", driving(5000, 0.8f, 30, kGravel), airborne},
   };
-  constexpr size_t second = 48000;
+  constexpr double kSteepest = 0.25;
+  int heard[std::size(kLayers)] = {};
   for (const Change& change : changes) {
     for (const bool forward : {true, false}) {
-      Synth synth;
-      std::vector<float> stereo;
-      render(synth, forward ? change.from : change.to, 2, stereo);
-      render(synth, forward ? change.to : change.from, 2, stereo);
-      std::vector<float> x = mono(stereo);
-      const double steady = std::max(roughest(x, second, 2 * second), roughest(x, 3 * second, 4 * second));
-      const double at_change = roughest(x, 2 * second - 50, 2 * second + second / 10);
-      if (!CHECK(steady > 0) || !CHECK(at_change <= 1.25 * steady + 1e-3)) {
-        std::printf("  %s %s: %g, steady %g\n", change.name, forward ? "on" : "off", at_change, steady);
+      for (size_t i = 0; i < std::size(kLayers); ++i) {
+        const Onset o = onset(kLayers[i], forward ? change.from : change.to, forward ? change.to : change.from);
+        if (o.level < kAudible) continue;
+        ++heard[i];
+        if (!CHECK(o.plain < kSteepest) || !CHECK(o.with_click > 2 * kSteepest)) {
+          std::printf("  %s %s, %s: %.3f, with a click %.3f\n", change.name, forward ? "on" : "off", kLayers[i].name,
+                      o.plain, o.with_click);
+        }
       }
     }
   }
+  for (size_t i = 0; i < std::size(kLayers); ++i) {
+    // Impacts only sound as events, see below.
+    CHECK(heard[i] > 0 || kLayers[i].level == &AudioMix::impacts);
+  }
+}
 
-  // The same measure must see a real click.
-  Synth synth;
-  std::vector<float> stereo;
-  render(synth, driving(3000, 1, 0, kSand), 2, stereo);
-  std::vector<float> x = mono(stereo);
-  const double steady = roughest(x, second, 2 * second);
-  for (size_t i = second + second / 2; i < x.size(); ++i) x[i] += 0.05f;
-  CHECK(roughest(x, second, 2 * second) > 1.25 * steady + 1e-3);
+TEST(events_start_without_a_click) {
+  const AudioState held = bogged(2000, 0.3f, 0, 0.3f, kWetMud), driven = driving(4000, 0.6f, 20, kGravel);
+  AudioState released = held, hit = driven;
+  released.wheel[2].suction_release = 0.8f;
+  hit.impacts = 0.8f;
+  const Onset suction = onset(kLayers[2], held, released), impact = onset(kLayers[5], driven, hit);
+  std::printf("  suction %.3f, impact %.3f, with a click %.3f and %.3f\n", suction.plain, impact.plain,
+              suction.with_click, impact.with_click);
+  CHECK(suction.level > kAudible && impact.level > kAudible);
+  CHECK(suction.plain < 0.25);
+  // A knock has to rise within a millisecond.
+  CHECK(impact.plain < 2.5);
+  CHECK(suction.with_click > 0.5);
+  CHECK(impact.with_click > 2.5);
 }
 
 TEST(never_clips) {
