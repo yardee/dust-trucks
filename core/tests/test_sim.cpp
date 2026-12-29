@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -325,9 +326,15 @@ TEST(one_touch_catches_up_only_a_little) {
     }
     if (!CHECK(!soil.is_awake(0, kRut))) return;
     const double asleep = depth(soil), mass = soil.total_mass() - soil.original_mass();
-    const auto begin = std::chrono::steady_clock::now();
+    // Without the time other programs take from this thread.
+    const auto worked = [] {
+      std::timespec t{};
+      clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+      return 1e3 * static_cast<double>(t.tv_sec) + 1e-6 * static_cast<double>(t.tv_nsec);
+    };
+    const double begin = worked();
     soil.catch_up(0, kRut * 0.05f, 0.3f);
-    const std::chrono::duration<double, std::milli> cost = std::chrono::steady_clock::now() - begin;
+    const double cost = worked() - begin;
     const double touched = depth(soil);
     const float before = soil.peek(0, kRut).loose;
     CHECK(soil.wake(0, kRut).loose == before);
@@ -335,14 +342,14 @@ TEST(one_touch_catches_up_only_a_little) {
     CHECK(soil.peek(0, kRut).loose == before);
     tuning.set("soil.max_awake_tiles", 600);
     for (int i = 0; i < 4 * 60; ++i) soil.relax(1.0 / 60, {});
-    std::printf("  asleep %.4f, touched %.4f in %.2f ms, 4 s later %.4f, watched %.4f\n", asleep, touched, cost.count(),
+    std::printf("  asleep %.4f, touched %.4f in %.2f ms, 4 s later %.4f, watched %.4f\n", asleep, touched, cost,
                 depth(soil), watched);
     CHECK(touched < asleep - 0.005);
     CHECK(touched > depth(soil) + 0.005);
     CHECK_NEAR(depth(soil), watched, 0.1 * watched);
     CHECK_NEAR(soil.total_mass() - soil.original_mass(), mass, 0.01);
 #ifdef NDEBUG
-    CHECK(cost.count() < 1.5);
+    CHECK(cost < 1.5);
 #endif
   }
 }
