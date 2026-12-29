@@ -41,6 +41,7 @@ func _initialize() -> void:
 	drives()
 	race_truck_is_whole()
 	blur_lies_on_the_wheel()
+	blur_has_the_lugs_of_the_model()
 	print("test_model: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
 
@@ -349,6 +350,10 @@ func drives() -> void:
 			for k in trucks[0].parts.movers.size():
 				var off := trucks[0].parts.movers[k].node.position.distance_to(trucks[1].parts.movers[k].node.position)
 				expect(off < SAME, "%s is off by %.2f mm on the road" % [trucks[0].parts.movers[k].node.name, 1000 * off])
+	for truck in trucks:
+		for i in 4:
+			for part: MeshInstance3D in truck.parts.smeared[i]:
+				expect(part.material_override.get_shader_parameter("depth") == truck.dirt.dirt.get_wheel_depth(i), "what is smeared is dirty as deep as the wheel")
 	expect(host.get_speed_kmh() > 20, "it drives: %.1f km/h" % host.get_speed_kmh())
 	host.close()
 
@@ -364,7 +369,7 @@ func race_truck_is_whole() -> void:
 	for i in 4:
 		expect(parts.wheels[i].position.distance_to(usual.wheels[i].position) < 0.002, "wheel %d stands at %s, not %s" % [i, parts.wheels[i].position, usual.wheels[i].position])
 		var hidden := parts.blurred[i].map(func(part: Node) -> String: return String(part.name).get_slice("_", 0))
-		expect("lugs" in hidden and "spokes" in hidden, "lugs and spokes of wheel %d give way to the blur, not %s" % [i, hidden])
+		expect("lugs" in hidden and "spokes" in hidden and "bolts" in hidden, "lugs, spokes and bolts of wheel %d give way to the blur, not %s" % [i, hidden])
 	var hubs := parts.hubs()
 	Rig.place(parts.movers, hubs)
 	for mover in parts.movers:
@@ -393,10 +398,52 @@ func blur_lies_on_the_wheel() -> void:
 		for x: float in [-0.14, -0.12, -0.05, 0.05, 0.12, 0.14]:
 			var above := func(angle: float) -> Vector3: return Vector3(x, cos(angle), sin(angle))
 			lies_on("the lugs of wheel %d at %.2f m" % [i, x], parts, i, "lugs", 1, above, Vector3.ZERO)
+		expect(parts.smeared[i].size() == 3, "%d parts are smeared on wheel %d" % [parts.smeared[i].size(), i])
+		if parts.smeared[i].size() == 3:
+			for radius: float in [0.065, 0.08, 0.215, 0.23]:
+				var above := func(angle: float) -> Vector3: return Vector3(side, radius * cos(angle), radius * sin(angle))
+				lies_on("the bolts of wheel %d at %.3f m" % [i, radius], parts, i, "bolts", 2, above, Vector3(-side, 0, 0))
 	var metal: ShaderMaterial = parts.blurred[0].filter(func(part: Node) -> bool: return part.name.begins_with("spokes"))[0].get_active_material(0)
 	var smeared: ShaderMaterial = parts.smeared[0][0].material_override
 	expect(smeared.get_shader_parameter("color") == (metal.get_shader_parameter("color") as Color).srgb_to_linear(), "the smeared spokes are %s" % smeared.get_shader_parameter("color"))
 	expect(smeared.get_shader_parameter("metallic") == metal.get_shader_parameter("metallic"), "the smeared spokes are of metal")
+	discard(parts)
+
+
+# The smeared tread has its bands and the places of its lugs from the mesh: a map of how much of the turn they cover.
+func blur_has_the_lugs_of_the_model() -> void:
+	var parts := load_model(Main.truck_folder("model", data))
+	if parts == null:
+		return
+	parts.add_blur(DtDirt.make_noise())
+	var map: Image = parts.covers["lugs"]
+	var material: ShaderMaterial = parts.smeared[0][1].material_override
+	var span: Vector2 = material.get_shader_parameter("span")
+	var side := signf(parts.wheels[0].position.x)
+	var lugs: MeshInstance3D = parts.blurred[0].filter(func(part: Node) -> bool: return part.name.begins_with("lugs"))[0]
+	var mesh := lugs.mesh.generate_triangle_mesh()
+	var count: int = parts.wheel["lugs"]
+	var steps := TruckParts.PHASES
+	var shares := []
+	for column: int in [4, 10, 16, 22, 25, 31, 37, 43]:
+		var x := lerpf(span.x, span.y, (column + 0.5) / TruckParts.KEYS)
+		var distances := PackedFloat32Array()
+		for i in count * steps:
+			var out := Vector3(0, cos(TAU * (i + 0.5) / (count * steps)), sin(TAU * (i + 0.5) / (count * steps)))
+			var hit := mesh.intersect_ray(Vector3(side * x, 0, 0) + out, -out)
+			distances.append(1.0 - Vector3(side * x, 0, 0).distance_to(hit["position"]) if hit else 1.0)
+		var nearest: float = Array(distances).min()
+		var sum := 0.0
+		var off := 0.0
+		for phase in steps:
+			for repeat in count:
+				sum += float(distances[repeat * steps + phase] < nearest + 0.5 * parts.wheel["groove"]) / (count * steps)
+			off = maxf(off, absf(sum - map.get_pixel(column, phase + 1).r))
+		expect(off < 0.03, "at x = %.3f m the map is off by %.3f of the turn" % [x, off])
+		shares.append(snappedf(sum, 0.01))
+	print("lugs across the tyre cover ", shares)
+	expect(shares.min() > 0.2 and shares.max() < 0.95 and shares.max() - shares.min() > 0.05, "the tread has soft bands: %s" % [shares])
+	expect(material.get_shader_parameter("side") == side, "the shader knows which way is out")
 	discard(parts)
 
 

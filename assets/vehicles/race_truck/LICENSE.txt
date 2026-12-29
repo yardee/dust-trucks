@@ -16,7 +16,7 @@ What was changed (tools/truck/make_truck.sh makes every change again from the or
   turned
 - split into a body, four wheels and 42 moving parts with their origins in the joints; the left half built and
   mirrored to the right
-- wheels scaled to 0.92 x 0.32 m, spokes separated from the rim, undersides of the tread closed
+- wheels scaled to 0.92 x 0.32 m, spokes and bolts separated from the rim, undersides of the tread closed
 - front uprights slimmed and shortened, a plain brake housing and plain brake discs added in place of the original
   discs
 - dampers separated into tube and rod with longer hidden rods, springs fitted between their seats

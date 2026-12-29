@@ -56,6 +56,7 @@ func cover(host: DtHost, parts: TruckParts) -> void:
 		film.shader = WHEEL
 		film.set_shader_parameter("noise_map", noise)
 		film.set_shader_parameter("radius", radius)
+		film.set_shader_parameter("rim", radius - float(parts.wheel["rings"][-1]))
 		for part in _meshes(wheel):
 			part.material_overlay = film
 		_on_wheels.append(film)

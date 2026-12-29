@@ -207,22 +207,25 @@ for name, groups in assignment["parts"].items():
 
 # --- Wheels ---------------------------------------------------------------------------------------------------------
 
+WHEEL_PARTS = ("wheel", "lugs", "spokes", "bolts")
+
+
 def around(points):
     return np.hypot(points[:, 1], points[:, 2])
 
 
-for name in ("wheel", "lugs", "spokes"):
+for name in WHEEL_PARTS:
     part[name].move(-SOURCE_WHEEL - MOVED)
 for name in ("lugs", "spokes"):
     part[name].groups = {material: [closed(mesh) for mesh in group] for material, group in part[name].groups.items()}
 tyre = np.concatenate([part["wheel"].groups["rubber"][0][0], part["lugs"].whole()[0]])
 fitted = np.array([WIDTH / 2 / abs(tyre[:, 0]).max(), RADIUS / around(tyre).max(), RADIUS / around(tyre).max()])
-for name in ("wheel", "lugs", "spokes"):
+for name in WHEEL_PARTS:
     part[name].change(lambda p: p * fitted)
-# The middle and the ring that clamps the tyre stay when the spokes blur.
-HUBCAP, CLAMP = 0.105 * fitted[1], 0.217 * fitted[1]
+# The cap of the hub and the ring that clamps the tyre stay when the spokes and the bolts blur.
+HUBCAP, CLAMP = 0.04 * fitted[1], 0.217 * fitted[1]
 part["spokes"].recolor("metal", "kept", lambda middle: (around(middle) < HUBCAP) | (around(middle) > CLAMP))
-part["wheel"].groups["metal"] += part["spokes"].groups.pop("kept")
+part["wheel"].groups["metal"] = part["spokes"].groups.pop("kept")
 
 
 def repeats(points, most=60):
@@ -688,13 +691,13 @@ body_node = node("body", None)
 for kind, mesh in body.merged().items():
     node("body_" + kind, mesh_data("body_" + kind, {kind: mesh}), parent=body_node)
 wheel_data = {}
-for name in ("wheel", "lugs", "spokes"):
+for name in WHEEL_PARTS:
     for side, geometry in (("l", part[name]), ("r", part[name].mirrored())):
         wheel_data[name + side] = mesh_data("%s_%s" % ("tyre" if name == "wheel" else name, side), geometry.merged())
 for i, hub in enumerate(rig.HUBS):
     place = (TRACK * (1 if i % 2 else -1), HUB_Y, FRONT if i < 2 else REAR)
     wheel_node = node("wheel" + hub[3:], None, place)
-    for name in ("wheel", "lugs", "spokes"):
+    for name in WHEEL_PARTS:
         node(("tyre" if name == "wheel" else name) + hub[3:], wheel_data[name + hub[-1]], parent=wheel_node)
 for name, geometry in moving.items():
     shifted = {m: (p - origins[name], t) for m, (p, t) in geometry.merged().items()}

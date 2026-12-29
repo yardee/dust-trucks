@@ -126,6 +126,7 @@ func _blur_wheels() -> void:
 			material.set_shader_parameter("shown", smoothstep(BLUR_FROM, BLUR_FULL, turned[i]))
 			material.set_shader_parameter("ahead", _ahead[i])
 			material.set_shader_parameter("dirt", dirt.dirt.get_wheel_dirt(i))
+			material.set_shader_parameter("depth", dirt.dirt.get_wheel_depth(i))
 
 
 # Lugs that move by more than half their distance from picture to picture seem to run backwards or to jump. What is left

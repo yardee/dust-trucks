@@ -2,7 +2,7 @@
 # up, origin in the centre of mass. The GLB holds, each with its origin in its joint and its place at rest:
 #
 #   body                    with all fixed parts below it, unturned in the origin
-#   wheel_fl, _fr, _rl, _rr unturned; meshes below them whose names begin with lugs or spokes give way to the blur
+#   wheel_fl, _fr, _rl, _rr unturned; meshes below them whose names begin with lugs, spokes or bolts give way to the blur
 #   every `part` of the movers in rig.json, see rig.gd
 #   mud                     optional: a mesh over the body, whose vertex color red is the greatest thickness
 #
@@ -19,6 +19,7 @@ const GLB := "truck.glb"
 const BODY := &"body"
 const WHEELS: Array[StringName] = [&"wheel_fl", &"wheel_fr", &"wheel_rl", &"wheel_rr"]
 const LINKS: Array[StringName] = [&"arm", &"spring", &"slide"]
+const BLURRED: Array[String] = ["lugs", "spokes", "bolts"]
 const SHORTEST := 0.001  # m
 const ABOVE := 0.003  # m from the lugs and spokes to what is smeared in their place
 const SIDE := 0.12    # m from the tread inwards to where the smeared part ends
@@ -237,7 +238,7 @@ func _take_parts() -> void:
 		_parts.body.add_child(node)
 	for wheel in _parts.wheels:
 		_parts.blurred.append(_meshes(wheel).filter(func(part: MeshInstance3D) -> bool:
-				return part.name.begins_with("lugs") or part.name.begins_with("spokes")))
+				return BLURRED.any(func(kind: String) -> bool: return part.name.begins_with(kind))))
 	_measure_blur()
 	for part in _meshes(_scene):
 		_warn("%s: %s belongs neither to the body nor to a moving part and is not drawn" % [GLB, part.name])
@@ -246,23 +247,22 @@ func _take_parts() -> void:
 
 # From the first wheel, because all four are alike.
 func _measure_blur() -> void:
-	var side := signf(_parts.wheels[0].position.x)
-	var spokes := PackedVector2Array()
-	var lugs := PackedVector2Array()
-	for part: MeshInstance3D in _parts.blurred[0]:
-		var to_wheel := _parts.wheels[0].transform.affine_inverse() * _place(part)
-		for point in part.mesh.get_faces():
-			point = to_wheel * point
-			var radius := Vector2(point.y, point.z).length()
-			if part.name.begins_with("spokes"):
-				spokes.append(Vector2(radius, side * point.x))
+	for kind: String in ["spokes", "bolts"]:
+		var points := PackedVector2Array()
+		for point in _parts.turning(kind):
+			points.append(Vector2(Vector2(point.y, point.z).length(), point.x))
+		if not points.is_empty():
+			var face: Array = TruckParts.outline(points, 24).map(func(point: Array) -> Array: return [point[1] + ABOVE, point[0]])
+			if kind == "spokes":
+				_parts.spoke_face = face
 			else:
-				lugs.append(Vector2(absf(point.x), radius))
+				_parts.bolt_face = face
+	for part: MeshInstance3D in _parts.blurred[0]:
 		if part.name.begins_with("spokes") and part.get_surface_override_material_count() > 0:
 			_parts.spoke_look = part.get_active_material(0) as ShaderMaterial
-	if not spokes.is_empty():
-		for point: Array in TruckParts.outline(spokes, 12):
-			_parts.spoke_face.append([point[1] + ABOVE, point[0]])
+	var lugs := PackedVector2Array()
+	for point in _parts.turning("lugs"):
+		lugs.append(Vector2(absf(point.x), Vector2(point.y, point.z).length()))
 	if not lugs.is_empty():
 		var tread := TruckParts.outline(lugs, 24)
 		var top: float = tread.map(func(point: Array) -> float: return point[1]).max()

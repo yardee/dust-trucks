@@ -106,6 +106,7 @@ func _build_wheel(radius: float, width: float, side: float, blurred: Array) -> N
 			[-h * 0.80, carcass - 0.008], [0, carcass], [h * 0.80, carcass - 0.008], [h * 0.94, carcass - 0.03], [h, carcass - 0.07],
 			[h * 1.01, 0.32], [h * 0.94, 0.27], [h * 0.78, 0.235]], 64), _rubber))
 	var lugs := TruckParts.instance(_lugs(radius, width), _rubber)
+	lugs.name = "lugs"
 	blurred.append(lugs)
 	node.add_child(lugs)
 	var out := side
@@ -116,12 +117,14 @@ func _build_wheel(radius: float, width: float, side: float, blurred: Array) -> N
 	for i in 18:
 		var bolt := _box(Vector3(0.012, 0.013, 0.013), _metal)
 		bolt.position = Basis(Vector3.RIGHT, TAU * i / 18.0) * Vector3(out * h * 0.88, 0.225, 0)
+		bolt.name = "spokes_bolt_%d" % i
 		blurred.append(bolt)
 		node.add_child(bolt)
 	for i in SPOKES:
 		var spoke := _box(Vector3(0.03, 0.17, 0.045), _frame)
 		spoke.basis = Basis(Vector3.RIGHT, TAU * i / SPOKES) * Basis(Vector3.BACK, out * 0.18)
 		spoke.position = Basis(Vector3.RIGHT, TAU * i / SPOKES) * Vector3(out * h * 0.42, 0.13, 0)
+		spoke.name = "spokes_%d" % i
 		blurred.append(spoke)
 		node.add_child(spoke)
 	node.add_child(TruckParts.instance(TruckParts.revolved([[out * h * 0.20, 0.0], [out * h * 0.20, 0.075], [out * h * 0.55, 0.070], [out * h * 0.66, 0.045],
