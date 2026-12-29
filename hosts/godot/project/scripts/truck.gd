@@ -4,6 +4,7 @@ extends Node3D
 const Dirt := preload("res://scripts/dirt.gd")
 const Spray := preload("res://scripts/spray.gd")
 const Rig := preload("res://scripts/rig.gd")
+const TruckModel := preload("res://scripts/truck_model.gd")
 const TruckParts := preload("res://scripts/truck_parts.gd")
 const TruckStandin := preload("res://scripts/truck_standin.gd")
 const EXPOSURE := 1.0 / 60  # s
@@ -34,10 +35,16 @@ func _exit_tree() -> void:
 			part.free()
 
 
-# `vehicle` is the content of the vehicle file. The stand-in is built whatever the folder of the model.
-func build(source: DtHost, vehicle: Dictionary, _folder := "") -> void:
+# `vehicle` is the content of the vehicle file, `folder` holds the model. The stand-in is built without a folder and
+# when anything is wrong with the model.
+func build(source: DtHost, vehicle: Dictionary, folder := "") -> void:
 	host = source
-	parts = TruckStandin.build(vehicle)
+	if not folder.is_empty():
+		parts = TruckModel.load(folder, vehicle)
+		if parts == null:
+			printerr("Dust Trucks: the stand-in drives, because ", TruckModel.reason)
+	if parts == null:
+		parts = TruckStandin.build(vehicle)
 	add_child(parts.body)
 	for wheel in parts.wheels:
 		add_child(wheel)

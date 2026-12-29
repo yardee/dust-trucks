@@ -13,7 +13,7 @@ const RINGS: Array[float] = [0.070, 0.105, 0.116, 0.172]  # m from the tread inw
 var parts := TruckParts.new()
 var body := Node3D.new()
 
-var _paint := ShaderMaterial.new()
+var _paint: ShaderMaterial
 var _accent := _material(Color(0.78, 0.76, 0.71), 0.4, 0.1)
 var _frame := _coated(TruckParts.DARK, 0.45, 0.2)
 var _plastic := _material(Color(0.028, 0.028, 0.03), 0.8, 0.0)
@@ -35,6 +35,7 @@ func _build(vehicle: Dictionary) -> TruckParts:
 	var front: float = -vehicle["wheelbase_m"] * (1.0 - vehicle["front_weight_share"])
 	var rear: float = front + vehicle["wheelbase_m"]
 	var track: float = vehicle["width_m"] / 2.0 - width / 2.0
+	_paint = TruckParts.paint(TruckParts.usual_livery(vehicle), vehicle)
 	parts.body = body
 	parts.wheel = {"radius": radius, "width": width, "lugs": LUGS, "spokes": SPOKES, "groove": GROOVE, "rings": RINGS}
 	_build_body(front, rear, ground + vehicle["clearance_m"], ground + radius, radius, vehicle["width_m"] / 2.0)
@@ -189,9 +190,6 @@ func _build_body(front: float, rear: float, floor_y: float, axle_y: float, radiu
 		var inner := minf(INNER, edge)
 		liner.append(PackedVector3Array([Vector3(-edge, low, at), Vector3(-inner, deep, at), Vector3(-inner, bottom, at),
 				Vector3(inner, bottom, at), Vector3(inner, deep, at), Vector3(edge, low, at)]))
-	_paint.shader = preload("res://shaders/paint.gdshader")
-	_paint.set_shader_parameter("door", Vector3(front + 0.80, rear - 0.80, floor_y + 0.10))
-	_paint.set_shader_parameter("number_at", (front + rear) / 2.0 + 0.06)
 	body.add_child(TruckParts.instance(_loft(skin, false, true), _paint))
 	body.add_child(TruckParts.instance(_loft(liner, false, false), _plastic))
 	for last: int in [0, -1]:

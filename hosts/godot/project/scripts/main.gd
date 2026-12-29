@@ -7,6 +7,7 @@
 #   --shot=<png> --seconds=<s> [--view=<name>]    see shot.gd
 #   --check=hole|old_ground --replay=<file> --seconds=<s>   see tests/<name>_check.gd
 #   --settings=<file>   keeps the changes made in the tuning panel there instead of in user://
+#   --truck=model|standin|<folder>    the model beside the data, the truck made in code or a model elsewhere
 #   --smear=off         leaves the ground sharp at speed, as F3 does
 #   --show=panel,graph,hint     opens these parts of the display at the start
 extends Node3D
@@ -75,7 +76,7 @@ func _load() -> void:
 		_fail(host.get_last_error())
 		return
 	var vehicle := _read_json(data.path_join("vehicles/%s.json" % VEHICLE))
-	$Truck.build(host, vehicle)
+	$Truck.build(host, vehicle, truck_folder(options.get("truck", "model"), data))
 	_build_tools(vehicle)
 	if options.has("replay") and not host.replay(options["replay"]):
 		_fail(host.get_last_error())
@@ -93,6 +94,16 @@ func _load() -> void:
 		_add_tool("res://tests/%s_check.gd" % options["check"])
 	else:
 		_after_picture(_start)
+
+
+# Empty for the truck that is made in code.
+static func truck_folder(choice: String, data: String) -> String:
+	match choice:
+		"model":
+			return data.path_join("../assets/vehicles").path_join(VEHICLE).simplify_path()
+		"standin":
+			return ""
+	return choice
 
 
 func _start() -> void:

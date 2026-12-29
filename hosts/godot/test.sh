@@ -54,6 +54,8 @@ check quit godot --headless --path "$project" --quit-after 100000 --script res:/
 check close godot --headless --path "$project" --quit-after 100000 --script res://tests/test_quit.gd -- "--settings=$out/tuning.json" --close
 check sound godot --headless --path "$project" --quit-after 100000 --script res://tests/test_sound.gd -- "$data" "$out/data-diesel"
 check truck godot --headless --path "$project" --quit-after 100000 --script res://tests/test_truck.gd -- "$data"
+rm -rf "$out/model" && mkdir -p "$out/model"
+check model godot --headless --path "$project" --quit-after 100000 --script res://tests/test_model.gd -- "$data" "$out/model"
 check dirt godot --headless --path "$project" --quit-after 100000 --script res://tests/test_dirt.gd -- "$data"
 check flight godot --headless --path "$project" --quit-after 100000 --script res://tests/test_flight.gd -- "$data"
 check roadside godot --headless --path "$project" --quit-after 100000 --script res://tests/test_roadside.gd -- "$data"

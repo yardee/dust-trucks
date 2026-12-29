@@ -3,6 +3,7 @@ extends RefCounted
 
 const Rig := preload("res://scripts/rig.gd")
 const BLUR := preload("res://shaders/wheel_blur.gdshader")
+const PAINT := preload("res://shaders/paint.gdshader")
 const RUBBER := Color(0.027, 0.026, 0.026)
 const DARK := Color(0.03, 0.032, 0.036)
 
@@ -53,6 +54,30 @@ func _blur(side: float, noise: Texture3D) -> Array:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		out.append(part)
 	return out
+
+
+# As `livery` in rig.json: the height of the line and its rise ahead, height and z of the number on the doors, the height
+# above which there is no line, and whether doors and bonnet have painted gaps.
+static func usual_livery(vehicle: Dictionary) -> Dictionary:
+	return {"line": [0.20, 0.22], "number": [0.17, _front(vehicle) + vehicle["wheelbase_m"] / 2.0 + 0.06], "roof": 0.9, "gaps": true}
+
+
+static func paint(livery: Dictionary, vehicle: Dictionary) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = PAINT
+	var front := _front(vehicle)
+	var lower: float = vehicle["clearance_m"] - vehicle["center_of_mass_height_m"] + 0.10
+	material.set_shader_parameter("door", Vector3(front + 0.80, front + vehicle["wheelbase_m"] - 0.80, lower))
+	for key: String in ["line", "number"]:
+		material.set_shader_parameter(key, Vector2(livery[key][0], livery[key][1]))
+	for key: String in ["roof", "gaps"]:
+		material.set_shader_parameter(key, livery[key])
+	return material
+
+
+# z of the front axle.
+static func _front(vehicle: Dictionary) -> float:
+	return -vehicle["wheelbase_m"] * (1.0 - vehicle["front_weight_share"])
 
 
 static func instance(mesh: Mesh, material: Material) -> MeshInstance3D:

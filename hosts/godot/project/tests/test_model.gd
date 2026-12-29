@@ -1,0 +1,412 @@
+# godot --headless --path hosts/godot/project --script res://tests/test_model.gd -- <data folder> <empty folder>
+# Loads the stand-in back from the files of a model, whole and damaged. Leaves the whole one in <empty folder>/whole.
+extends SceneTree
+
+const Fixture := preload("res://tests/truck_fixture.gd")
+const Main := preload("res://scripts/main.gd")
+const Rig := preload("res://scripts/rig.gd")
+const Truck := preload("res://scripts/truck.gd")
+const TruckModel := preload("res://scripts/truck_model.gd")
+const TruckParts := preload("res://scripts/truck_parts.gd")
+const TruckStandin := preload("res://scripts/truck_standin.gd")
+const SAME := 0.001  # m
+const MOST_TRIANGLES := 150000
+const LONGEST_LOAD := 1.5  # s
+
+var failures := 0
+var data: String
+var folder: String
+var whole: String
+var vehicle: Dictionary
+
+
+func _initialize() -> void:
+	data = OS.get_cmdline_user_args()[0]
+	folder = OS.get_cmdline_user_args()[1]
+	whole = folder.path_join("whole")
+	vehicle = JSON.parse_string(FileAccess.get_file_as_string(data.path_join("vehicles/race_truck.json")))
+	Fixture.write(whole, vehicle)
+	Fixture.write(folder.path_join("nested"), vehicle, nest)
+	for name: String in ["whole", "nested"]:
+		standin_survives_the_round_trip(name)
+	falls_back()
+	wheel_numbers_reach_the_blur()
+	materials_come_from_their_names()
+	livery_reaches_the_paint()
+	mud_is_kept_and_not_drawn()
+	option_names_a_folder()
+	loads_within_1_5_s()
+	drives()
+	print("test_model: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
+	quit(1 if failures else 0)
+
+
+# Wheels and moving parts stand below a turned node and one of them below another. Their places stay the same.
+func nest(scene: Node3D, rig: Dictionary) -> void:
+	var group := Node3D.new()
+	group.name = "group"
+	group.transform = Transform3D(Basis.from_euler(Vector3(0.3, 1.0, -0.4)), Vector3(1, 2, 3))
+	scene.add_child(group)
+	var spring: Node3D = scene.get_node("spring_rl")
+	var clamp: Node3D = scene.get_node("clamp_rl")
+	spring.transform = clamp.transform.affine_inverse() * spring.transform
+	scene.remove_child(spring)
+	clamp.add_child(spring)
+	for name: String in ["wheel_fl", "wheel_rr"] + rig["movers"].map(func(mover: Dictionary) -> String: return mover["part"]):
+		if name != "spring_rl":
+			var node: Node3D = scene.get_node(name)
+			node.transform = group.transform.affine_inverse() * node.transform
+			scene.remove_child(node)
+			group.add_child(node)
+
+
+func standin_survives_the_round_trip(name: String) -> void:
+	var before := TruckStandin.build(vehicle)
+	var after := load_model(folder.path_join(name))
+	if after == null:
+		discard(before)
+		return
+	expect(after.movers.size() == before.movers.size(), "%d parts move, not %d" % [after.movers.size(), before.movers.size()])
+	for i in before.movers.size():
+		var old := before.movers[i]
+		var now := after.movers[i]
+		expect(now.node.name == old.node.name and now.kind == old.kind and now.to == old.to, "%s became %s, %s on %s" % [old.node.name, now.node.name, now.kind, now.to])
+		expect(now.end.distance_to(old.end) < SAME and now.at.distance_to(old.at) < SAME, "%s: joints at %s and %s" % [old.node.name, now.end, now.at])
+		expect(now.node.get_parent() == after.body, "%s is a child of the body" % old.node.name)
+	same_places(name + " at rest", before, after)
+	expect(before.wheel == after.wheel, "the wheel is %s, not %s" % [after.wheel, before.wheel])
+	for i in 4:
+		expect(after.wheels[i].name == before.wheels[i].name, "wheel %d is %s" % [i, after.wheels[i].name])
+		expect(after.blurred[i].size() == before.blurred[i].size(), "%d parts of a wheel blur, not %d" % [after.blurred[i].size(), before.blurred[i].size()])
+	var hubs := before.hubs()
+	for i in 4:
+		hubs[i] = Transform3D(Basis(Vector3.UP, 0.5 if i < 2 else 0.0), hubs[i].origin + Vector3(0, [0.22, -0.13, 0.1, -0.05][i], 0))
+	for parts: TruckParts in [before, after]:
+		Rig.place(parts.movers, hubs)
+	same_places(name + " moved", before, after)
+	discard(before)
+	discard(after)
+
+
+# Mesh by mesh in the order of the scene.
+func same_places(when: String, before: TruckParts, after: TruckParts) -> void:
+	var farthest := 0.0
+	var count := 0
+	var old_groups: Array[Node3D] = [before.body]
+	var new_groups: Array[Node3D] = [after.body]
+	old_groups.append_array(before.wheels)
+	new_groups.append_array(after.wheels)
+	for i in old_groups.size():
+		var old := boxes(old_groups[i], before)
+		var now := boxes(new_groups[i], after)
+		expect(old.size() == now.size(), "%s: %s has %d meshes, not %d" % [when, old_groups[i].name, now.size(), old.size()])
+		if old.size() != now.size():
+			return
+		count += now.size()
+		for k in old.size():
+			expect(old[k][0] == now[k][0], "%s: a mesh has %d triangles, not %d" % [when, now[k][0], old[k][0]])
+			for corner in 8:
+				farthest = maxf(farthest, (old[k][1] as Array)[corner].distance_to((now[k][1] as Array)[corner]))
+	print("%s: %d meshes off by up to %.4f mm" % [when, count, 1000 * farthest])
+	expect(farthest < SAME, "%s: a mesh is off by %.2f mm" % [when, 1000 * farthest])
+
+
+# Triangles and corners per mesh; first what is fixed, then what moves.
+func boxes(group: Node3D, parts: TruckParts) -> Array[Array]:
+	var fixed: Array[Array] = []
+	var moving: Array[Array] = []
+	var movers := parts.movers.map(func(mover: Rig.Mover) -> Node3D: return mover.node)
+	for part in meshes(group):
+		var corners := []
+		var place := within(part, group)
+		for k in 8:
+			corners.append(place * part.mesh.get_aabb().get_endpoint(k))
+		(moving if part in movers else fixed).append([part.mesh.get_faces().size() / 3, corners])
+	return fixed + moving
+
+
+func falls_back() -> void:
+	refused(folder.path_join("nowhere"), "there is no folder")
+	var text := FileAccess.get_file_as_string(whole.path_join("rig.json"))
+	var glb := FileAccess.get_file_as_bytes(whole.path_join("truck.glb"))
+	damaged("no_rig", null, glb, "rig.json is missing")
+	damaged("no_glb", text, null, "truck.glb is missing")
+	damaged("half", text, glb.slice(0, glb.size() / 2), "truck.glb has %d bytes of %d" % [glb.size() / 2, glb.size()])
+	damaged("not_a_glb", text, "nonsense, long enough to have a head".to_utf8_buffer(), "truck.glb is no GLB")
+	var other := glb.duplicate()
+	other[-1] = other[-1] ^ 1
+	damaged("other_glb", text, other, "SHA-256")
+	damaged("not_json", text.left(text.length() / 2), glb, "rig.json, line")
+	damaged("not_a_number", text.replace(line_of(text, "\"at\""), "\"at\": [NaN, 0, 0],"), glb, "NaN")
+	damaged("endless", changed(text, func(rig: Dictionary) -> void: rig["movers"][0]["at"][1] = "far").replace("\"far\"", "1e999"), glb, "upright_fl has no joint \"at\"")
+
+	refused_change(text, glb, "version 2", func(rig: Dictionary) -> void: rig["version"] = 2)
+	refused_change(text, glb, "other_truck", func(rig: Dictionary) -> void: rig["vehicle"] = "other_truck")
+	refused_change(text, glb, "has no part arm_extra", func(rig: Dictionary) -> void: rig["movers"][2]["part"] = "arm_extra")
+	refused_change(text, glb, "hangs on hub_xx", func(rig: Dictionary) -> void: rig["movers"][0]["to"] = "hub_xx")
+	refused_change(text, glb, "hangs on arm_extra", func(rig: Dictionary) -> void: rig["movers"][2]["to"] = "arm_extra")
+	refused_change(text, glb, "hangs on upright_rr", func(rig: Dictionary) -> void: rig["movers"][2]["to"] = "upright_rr")
+	refused_change(text, glb, "moves twice", func(rig: Dictionary) -> void: rig["movers"].append(rig["movers"][2]))
+	refused_change(text, glb, "unknown kind \"rope\"", func(rig: Dictionary) -> void: rig["movers"][2]["kind"] = "rope")
+	refused_change(text, glb, "no joint \"end\"", func(rig: Dictionary) -> void: rig["movers"][2]["end"] = [0, null, 0])
+	refused_change(text, glb, "no length", func(rig: Dictionary) -> void: rig["movers"][0]["end"] = rig["movers"][0]["at"])
+	refused_change(text, glb, "\"movers\"", func(rig: Dictionary) -> void: rig.erase("movers"))
+	refused_change(text, glb, "wheel has no \"lugs\"", func(rig: Dictionary) -> void: rig["wheel"]["lugs"] = 0)
+	refused_change(text, glb, "wheel has no \"rings\"", func(rig: Dictionary) -> void: rig["wheel"]["rings"] = ["wide"])
+	refused_change(text, glb, "metal has no \"color\"", func(rig: Dictionary) -> void: rig["materials"]["metal"]["color"] = "grey")
+	refused_change(text, glb, "livery has no \"line\"", func(rig: Dictionary) -> void: rig["livery"]["line"] = [0.2])
+
+	refused_scene("has no part wheel_rr", func(scene: Node3D, _rig: Dictionary) -> void: scene.get_node("wheel_rr").name = "spare")
+	refused_scene("has no part body", func(scene: Node3D, _rig: Dictionary) -> void: scene.get_node("body").name = "hull")
+	refused_scene("body does not stand", func(scene: Node3D, _rig: Dictionary) -> void: scene.get_node("body").position.y = 0.65)
+	refused_scene("wheel_fr is turned", func(scene: Node3D, _rig: Dictionary) -> void: scene.get_node("wheel_fr").rotation.y = PI)
+	refused_scene("arm_low_ahead_fl has no length", func(scene: Node3D, rig: Dictionary) -> void:
+			scene.get_node("arm_low_ahead_fl").position = Vector3(rig["movers"][2]["end"][0], rig["movers"][2]["end"][1], rig["movers"][2]["end"][2]))
+
+
+func damaged(name: String, rig: Variant, glb: Variant, why: String) -> void:
+	var to := folder.path_join(name)
+	DirAccess.make_dir_recursive_absolute(to)
+	if rig != null:
+		Fixture.save(to, rig)
+	if glb != null:
+		FileAccess.open(to.path_join("truck.glb"), FileAccess.WRITE).store_buffer(glb)
+	refused(to, why)
+
+
+func refused_change(text: String, glb: PackedByteArray, why: String, change: Callable) -> void:
+	damaged("changed", changed(text, change), glb, why)
+
+
+func refused_scene(why: String, change: Callable) -> void:
+	var to := folder.path_join("changed")
+	Fixture.write(to, vehicle, change)
+	refused(to, why)
+
+
+func refused(from: String, why: String) -> void:
+	var parts := TruckModel.load(from, vehicle)
+	expect(parts == null, "a truck with this fault is refused: " + why)
+	expect(TruckModel.reason.contains(why) and not TruckModel.reason.contains("\n"), "the reason names \"%s\": %s" % [why, TruckModel.reason])
+	if parts:
+		discard(parts)
+
+
+func changed(text: String, change: Callable) -> String:
+	var rig: Dictionary = JSON.parse_string(text)
+	change.call(rig)
+	return JSON.stringify(rig)
+
+
+# The first line with this name and the lines up to the closing bracket.
+func line_of(text: String, name: String) -> String:
+	var from := text.find(name)
+	return text.substr(from, text.find("],", from) + 2 - from)
+
+
+func wheel_numbers_reach_the_blur() -> void:
+	var to := folder.path_join("lugs")
+	Fixture.write(to, vehicle, func(_scene: Node3D, rig: Dictionary) -> void:
+			rig["wheel"].merge({"lugs": 36, "spokes": 15, "radius": 0.5, "width": 0.4}, true))
+	var parts := load_model(to)
+	if parts == null:
+		return
+	parts.add_blur(DtDirt.make_noise())
+	for i in 4:
+		var count := parts.smeared[i].map(func(part: MeshInstance3D) -> float: return part.material_override.get_shader_parameter("count"))
+		expect(count == [15.0, 36.0], "the blur of wheel %d shows %s spokes and lugs" % [i, count])
+		var size: Vector3 = parts.smeared[i][1].mesh.get_aabb().size
+		expect(absf(size.x - 0.4) < 0.001 and absf(size.y - 1.008) < 0.005, "the smeared tyre of wheel %d measures %s" % [i, size])
+	discard(parts)
+
+
+func materials_come_from_their_names() -> void:
+	var to := folder.path_join("materials")
+	Fixture.write(to, vehicle, func(scene: Node3D, rig: Dictionary) -> void:
+			rig["materials"] = {"metal": {"color": [0.1, 0.2, 0.3], "roughness": 0.7}}
+			var strange := StandardMaterial3D.new()
+			strange.resource_name = "velvet"
+			(scene.get_node("body/body_part_0") as MeshInstance3D).mesh.surface_set_material(0, strange))
+	var parts := load_model(to)
+	if parts == null:
+		return
+	var seen := {}
+	for part in meshes(parts.body):
+		var material := part.get_active_material(0) as ShaderMaterial
+		expect(material != null and part.get_surface_override_material_count() == 1, "%s has a material of the game" % part.name)
+		seen[part.name] = material
+	var shaft: ShaderMaterial = seen[&"shaft_fl"]
+	expect(shaft.get_shader_parameter("color") == Color(0.1, 0.2, 0.3) and is_equal_approx(shaft.get_shader_parameter("roughness"), 0.7), "rig.json describes the metal")
+	expect(is_equal_approx(shaft.get_shader_parameter("metallic"), 0.9), "what it leaves out stays as usual")
+	expect(seen[&"body_part_0"] == seen[&"arm_low_ahead_fl"], "an unknown material becomes dark")
+	expect(seen[&"spring_fl"] == seen[&"spring_rr"], "parts share their materials")
+	discard(parts)
+
+
+func livery_reaches_the_paint() -> void:
+	var to := folder.path_join("livery")
+	Fixture.write(to, vehicle, func(scene: Node3D, rig: Dictionary) -> void:
+			rig["livery"] = {"line": [0.3, 0.1], "number": [0.4, -0.2], "roof": 1.1, "gaps": false}
+			rig["materials"]["paint"] = {"color": [0.1, 0.6, 0.2], "roughness": 0.3, "clearcoat": 0.5}
+			scene.get_node("body/body_part_0").position = Vector3(0, 0.2, 0.1))
+	var before := TruckStandin.build(vehicle)
+	var parts := load_model(to)
+	if parts == null:
+		discard(before)
+		return
+	var paint := meshes(parts.body)[0].get_active_material(0) as ShaderMaterial
+	var usual := meshes(before.body).filter(func(part: MeshInstance3D) -> bool: return part.material_override is ShaderMaterial)[0].material_override as ShaderMaterial
+	expect(paint.shader == usual.shader, "the paint is that of the stand-in")
+	for wanted: Array in [["line", Vector2(0.3, 0.1)], ["number", Vector2(0.4, -0.2)], ["roof", 1.1], ["gaps", false], ["main_color", Color(0.1, 0.6, 0.2)],
+			["roughness", 0.3], ["clearcoat", 0.5], ["door", usual.get_shader_parameter("door")]]:
+		expect(paint.get_shader_parameter(wanted[0]) == wanted[1], "%s of the paint is %s, not %s" % [wanted[0], paint.get_shader_parameter(wanted[0]), wanted[1]])
+	var place: Transform3D = paint.get_shader_parameter("place")
+	expect(place.origin.distance_to(Vector3(0, 0.2, 0.1)) < 0.0001, "the livery knows where a part stands: %s" % place)
+	discard(before)
+	discard(parts)
+
+	var same := load_model(whole)
+	var again := meshes(same.body)[0].get_active_material(0) as ShaderMaterial
+	for name: String in ["line", "number", "roof", "gaps", "door"]:
+		var found: Variant = again.get_shader_parameter(name)
+		expect(found == usual.get_shader_parameter(name) or (found is Vector2 and found.distance_to(usual.get_shader_parameter(name)) < 0.0001),
+				"%s of the stand-in is %s, not %s" % [name, usual.get_shader_parameter(name), found])
+	discard(same)
+
+
+func mud_is_kept_and_not_drawn() -> void:
+	var to := folder.path_join("mud")
+	Fixture.write(to, vehicle, func(scene: Node3D, _rig: Dictionary) -> void:
+			var mud := MeshInstance3D.new()
+			mud.name = "mud"
+			mud.mesh = grid(200)
+			scene.get_node("body").add_child(mud))
+	var parts := load_model(to)
+	if parts == null:
+		return
+	expect(parts.mud != null and parts.mud.get_faces().size() == 600, "the mud has its triangles")
+	if parts.mud:
+		var colors: Variant = parts.mud.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		expect(colors != null and absf(colors[0].r - 0.25) < 0.01, "and its thickness")
+	expect(parts.body.find_child("mud", true, false) == null, "it is not a part of the body")
+	discard(parts)
+
+
+func option_names_a_folder() -> void:
+	for wanted: Array in [["standin", ""], ["model", "/game/assets/vehicles/race_truck"], ["/some/folder", "/some/folder"]]:
+		expect(Main.truck_folder(wanted[0], "/game/data") == wanted[1], "--truck=%s means \"%s\"" % [wanted[0], Main.truck_folder(wanted[0], "/game/data")])
+
+
+# As many triangles as a model may have. The best of some runs, because other programs may be busy.
+func loads_within_1_5_s() -> void:
+	var to := folder.path_join("large")
+	Fixture.write(to, vehicle, func(scene: Node3D, _rig: Dictionary) -> void:
+			var large := MeshInstance3D.new()
+			large.name = "large"
+			large.mesh = grid(MOST_TRIANGLES)
+			large.mesh.surface_set_material(0, scene.get_node("body/body_part_0").mesh.surface_get_material(0))
+			scene.get_node("body").add_child(large))
+	var best := INF
+	for i in 3:
+		var from := Time.get_ticks_usec()
+		var parts := load_model(to)
+		best = minf(best, (Time.get_ticks_usec() - from) / 1e6)
+		if parts == null:
+			return
+		if i == 0:
+			var count := 0
+			for group: Node3D in [parts.body] + parts.wheels:
+				for part in meshes(group):
+					count += part.mesh.get_faces().size() / 3
+			expect(count > MOST_TRIANGLES, "the large truck has %d triangles" % count)
+		discard(parts)
+	print("a truck of more than %d triangles loads in %.2f s" % [MOST_TRIANGLES, best])
+	expect(best < LONGEST_LOAD, "the truck loads in %.2f s" % best)
+
+
+func drives() -> void:
+	var host := DtHost.new()
+	root.add_child(host)
+	expect(host.open(data, "test_area", "race_truck", 1), "the test area opens " + host.get_last_error())
+	host.refresh()
+	var trucks: Array[Truck] = []
+	for from: String in ["", whole, folder.path_join("half")]:
+		var truck := Truck.new()
+		root.add_child(truck)
+		truck.build(host, vehicle, from)
+		trucks.append(truck)
+	expect(not is_model(trucks[0]) and is_model(trucks[1]), "only the second truck comes from files")
+	expect(not is_model(trucks[2]) and trucks[2].parts.movers.size() == trucks[0].parts.movers.size(), "the stand-in replaces a damaged one")
+	for i in 240:
+		host.set_input(1, 0, 0.5 if i > 60 else 0.0, 0, Vector2.ZERO, 0, false)
+		host.step(4)
+		host.refresh()
+		if i % 40 == 0:
+			for k in trucks[0].parts.movers.size():
+				var off := trucks[0].parts.movers[k].node.position.distance_to(trucks[1].parts.movers[k].node.position)
+				expect(off < SAME, "%s is off by %.2f mm on the road" % [trucks[0].parts.movers[k].node.name, 1000 * off])
+	expect(host.get_speed_kmh() > 20, "it drives: %.1f km/h" % host.get_speed_kmh())
+	host.close()
+
+
+func is_model(truck: Truck) -> bool:
+	return truck.parts.body.find_child("body_part_0", true, false) != null
+
+
+func load_model(from: String) -> TruckParts:
+	var parts := TruckModel.load(from, vehicle)
+	expect(parts != null and TruckModel.reason.is_empty(), "%s loads: %s" % [from.get_file(), TruckModel.reason])
+	return parts
+
+
+# About that many triangles in a sheet, with a vertex color of 0.25.
+func grid(count: int) -> ArrayMesh:
+	var across := ceili(sqrt(count / 2.0))
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in across + 1:
+		for k in across + 1:
+			points.append(Vector3(float(i) / across - 0.5, 0, float(k) / across - 0.5))
+			normals.append(Vector3.UP)
+			colors.append(Color(0.25, 0.25, 0.25))
+			if i < across and k < across:
+				var a := i * (across + 1) + k
+				indices.append_array([a, a + across + 1, a + 1, a + 1, a + across + 1, a + across + 2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+func discard(parts: TruckParts) -> void:
+	for node: Node3D in [parts.body] + parts.wheels:
+		node.free()
+
+
+func meshes(node: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		out.append(part)
+	return out
+
+
+func within(part: Node3D, above: Node3D) -> Transform3D:
+	var out := part.transform
+	var parent := part.get_parent() as Node3D
+	while parent != above:
+		out = parent.transform * out
+		parent = parent.get_parent() as Node3D
+	return out
+
+
+func expect(condition: bool, what: String) -> void:
+	if not condition:
+		failures += 1
+		print("failed: ", what)
