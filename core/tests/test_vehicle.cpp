@@ -211,7 +211,7 @@ TEST(belly_on_mud_unloads_wheels) {
     return d.wheel_load() / kWeight;
   };
   CHECK(in_ruts(0) > 0.95);
-  CHECK(in_ruts(0.6f) < 0.7);
+  CHECK(in_ruts(0.5f) < 0.7);
 }
 
 TEST(no_jitter) {
