@@ -5,3 +5,4 @@ build/
 *.os
 *.dylib
 .sconsign.dblite
+third_party/
