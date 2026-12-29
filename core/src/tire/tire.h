@@ -25,7 +25,9 @@ struct TireParams {
   float base_friction = 0.65f, rock_friction = 0.75f;
 
   float lug_height = 0.018f, void_share = 0.35f;
-  float lug_grip = 3.5f;  // cohesion gained by lugs and buried sides
+  float lug_grip = 1.3f;        // of the cohesion, held between the lugs
+  float wet_grip = 2.2f;        // added in soil that closes around the lugs and the sides
+  float cohesion_share = 0.5f;  // of the pressure on the soil, the most that cohesion can add
 
   float bearing = 1.1f;       // strength under a tyre relative to the plate test in the material file
   float fresh_strength = 3.2f;// extra strength of soil that had no time to give way

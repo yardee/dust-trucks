@@ -262,6 +262,53 @@ TEST(lift_gives_no_grip) {
   CHECK(with[2] > without[2]);
 }
 
+TEST(pull_is_limited_by_soil_strength) {
+  // Steady pull at 1.4 m/s of slip on fresh ground, then after half a minute of full wheelspin.
+  const auto pull = [](uint8_t kind, double load, bool dug) {
+    Rig rig(Ground(kind, usual_depth(kind)));
+    rig.load = load;
+    rig.drive = Rig::Drive::kSpin;
+    rig.run(1);
+    if (dug) {
+      rig.omega = 87;
+      rig.run(30);
+    }
+    rig.omega = 3;
+    rig.run(dug ? 1 : 0.3);
+    double sum = 0;
+    rig.run(0.25, [&] { sum -= rig.result.force.z / 240; });
+    return sum / load;
+  };
+  for (uint8_t kind : {kSand, kWetMud, kFirmMud, kGravel}) {
+    const double light = pull(kind, 500, false), normal = pull(kind, kLoad, false);
+    const double bottom = kind == kGravel ? normal : pull(kind, kLoad, true);
+    std::printf("  %-9s pull/load %.2f at 500 N, %.2f at %.0f N, %.2f on the base of the hole\n", kNames[kind], light, normal,
+                kLoad, bottom);
+    CHECK(light < 1);
+    CHECK(bottom < 1.05 * normal);
+  }
+  CHECK(pull(kFirmMud, kLoad, false) < pull(kGravel, kLoad, false));
+}
+
+TEST(full_power_does_not_leave_a_deep_hole_in_firm_mud) {
+  Rig rig(Ground(kFirmMud, 0.5f));
+  rig.drive = Rig::Drive::kSpin;
+  rig.omega = 87;
+  rig.run(25);
+  CHECK(rig.center.y - rig.params.radius < -0.4);
+  rig.towed = false;
+  rig.drive = Rig::Drive::kFree;
+  rig.omega = 0;
+  const Vec3 start = rig.center;
+  double farthest = 0;
+  rig.run(3, [&] {
+    rig.torque = rig.omega < 87 ? 3000.0f : 0.0f;
+    farthest = std::max(farthest, dot(rig.center - start, rig.forward()));
+  });
+  std::printf("  moved %.2f m\n", farthest);
+  CHECK(farthest < 0.5);
+}
+
 TEST(rut_wall_pushes_sideways) {
   const auto side_force = [](bool rut, double yaw) {
     Rig rig(Ground(kFirmMud, 0.5f));

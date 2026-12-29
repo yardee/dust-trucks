@@ -112,6 +112,9 @@ void add_soil(Cell& c, double kg, const Material& m, uint8_t material, float moi
 // Dry soil is pressed together or slides aside, wet soil has to be accelerated out of the way.
 float wetness(const Cell& c) { return saturate(c.moisture / 0.25f); }
 
+// Soil this wet flows around the lugs and the buried sides of the tyre.
+float softness(const Cell& c) { return saturate((c.moisture - 0.2f) / 0.1f); }
+
 double mass_of(const Cell& c) { return static_cast<double>(c.loose) * c.density * kCellArea; }
 
 // Soil pressed out from under the tyre, collected along the wheel and then laid beside and ahead of it.
@@ -422,8 +425,10 @@ TireResult step_tire(const TireParams& params, TireState& state, const WheelMoti
         const float on_soil = pressure - on_base;
         const float held = on_soil * (1 - lift / (bearing + lift + 1.0f));
         const float covered = saturate(c.loose / (2 * kFilm)) * saturate(pressure / 2000);
-        const float soil_grip =
-            (params.lug_grip * m.cohesion * covered + held * std::tan(m.friction)) * tread_factor * patch;
+        const float bite = saturate(c.loose / std::max(params.lug_height, kFilm));
+        const float lugs = params.lug_grip + params.wet_grip * softness(c);
+        const float cohesive = std::min(lugs * m.cohesion * bite, params.cohesion_share * held);
+        const float soil_grip = (cohesive + held * std::tan(m.friction)) * tread_factor * patch;
         const float base_grip = params.base_friction * on_base * (1 - 0.3f * state.tread_fill) * patch;
         const float both = soil_grip + base_grip;
         grip += both;
