@@ -121,7 +121,7 @@ class SoilField {
 
   struct Live {
     Cell cells[kPadded * kPadded];
-    float hold[kPadded * kPadded];
+    float hold[kPadded * kPadded], ground[kPadded * kPadded];
     float owed = 0;  // s, time that has passed but was not simulated yet
     float late = 0;  // s, the same, but left to the next updates
     float step = 0;
@@ -192,7 +192,7 @@ class SoilField {
   const Materials& materials_;
   const TerrainSource& source_;
   float original_density_[256];
-  const float *slump_rate_, *flow_depth_, *rest_stiffening_, *near_radius_, *max_awake_, *memory_mb_;
+  const float *slump_rate_, *flow_depth_, *rest_stiffening_, *bank_height_, *near_radius_, *max_awake_, *memory_mb_;
   FlowTable table_;
   WorkerPool pool_;
 

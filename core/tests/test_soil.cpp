@@ -171,6 +171,37 @@ TEST(wet_mud_rut_closes_partly_and_keeps_residual_depth) {
   }
 }
 
+// What was churned up has lost its strength, while the walls of a rut are cut into ground that has not.
+TEST(heaps_of_churned_mud_fall_apart_at_once) {
+  for (const uint8_t kind : {kWetMud, kFirmMud}) {
+    const Ground ground(kind, 0.4f);
+    Setup s(ground);
+    for (int z = -1; z <= 1; ++z) {
+      for (int x = -1; x <= 1; ++x) s.field.wake(x, z).loose += 1.0f;
+    }
+    const double mass = net_mass(s.field);
+    double height[3];
+    int k = 0;
+    for (const double seconds : {0.5, 0.5, 2.0}) {
+      s.run(seconds);
+      double top = 0;
+      for (int z = -40; z <= 40; ++z) {
+        for (int x = -40; x <= 40; ++x) {
+          const Cell c = s.field.peek(x, z);
+          top = std::max<double>(top, c.base + c.loose);
+        }
+      }
+      height[k++] = top;
+    }
+    std::printf("  material %d: %.2f m after 0.5 s, %.2f after 1 s, %.2f after 3 s\n", kind, height[0], height[1], height[2]);
+    CHECK(height[0] < 0.5);
+    CHECK(height[1] < 0.36);
+    // A low bank holds together, the rest must have come down.
+    CHECK(height[2] < 0.34);
+    CHECK_NEAR(net_mass(s.field), mass, 1e-3 * mass);
+  }
+}
+
 TEST(firm_mud_rut_unchanged_after_180_s) {
   const Ground ground(kFirmMud, 0.4f);
   Setup s(ground);

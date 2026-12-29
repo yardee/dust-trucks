@@ -19,19 +19,22 @@ struct FlowSettings {
   float slump_rate;       // m2/s, soils without viscosity
   float flow_depth;       // m, thickness of the surface layer that moves
   float rest_stiffening;  // viscosity at rest relative to the stirred value in the material file
+  float bank_height;      // m, churned mud up to this height holds together and only creeps
 };
 
 struct SoilStep {
   float repose;  // height difference between neighbouring cells at the angle of repose
   float yield;   // the same for the yield stress, times the weight of the moving layer
   float slump, creep;
+  float heap;     // as repose, for mud piled higher above the untouched ground than it holds together
+  float tumble;   // 1/s, how fast that part falls apart
 };
 
 struct FlowTable {
   // One entry per possible material byte keeps a wrong id in a cell harmless.
   SoilStep soil[256];
   float friction[256], yield[256], viscosity[256];
-  float flow_depth;
+  float flow_depth, bank_height;
   float max_step;  // s, longest step in which the most fluid soil still moves at its true rate
 
   FlowTable(const Materials& materials, const FlowSettings& settings);
@@ -47,8 +50,8 @@ struct FlowResult {
 // Moves soil inside one tile. Fluxes through an open side are computed identically by both tiles, so
 // mass is conserved without communication. `step` holds the time step of the tile and its neighbours,
 // [row][column]; a flux uses the step of the tile it leaves. `hold` is the largest height difference
-// that is stable because the untouched ground already has it.
-FlowResult flow_tile(Cell* padded, const float* hold, const float (&step)[3][3], uint8_t open_sides,
+// that is stable because the untouched ground already has it, `ground` the height of that ground.
+FlowResult flow_tile(Cell* padded, const float* hold, const float* ground, const float (&step)[3][3], uint8_t open_sides,
                      const FlowTable& table);
 
 // Slope above the stable one that is treated as settled.

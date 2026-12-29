@@ -83,10 +83,11 @@ SoilField::SoilField(const Materials& materials, const TerrainSource& source, Tu
       slump_rate_(tuning.add("soil.slump_rate", "soil", 0.03f, 0.001f, 0.1f)),
       flow_depth_(tuning.add("soil.flow_depth", "soil", 0.06f, 0.02f, 0.3f)),
       rest_stiffening_(tuning.add("soil.rest_stiffening", "soil", 50, 1, 1000)),
+      bank_height_(tuning.add("soil.bank_height", "soil", 0.2f, 0, 1)),
       near_radius_(tuning.add("soil.near_radius", "soil", 12, 3, 60)),
       max_awake_(tuning.add("soil.max_awake_tiles", "soil", 600, 32, 2000)),
       memory_mb_(tuning.add("soil.memory_mb", "soil", 2048, 32, 2048)),
-      table_(materials, {*slump_rate_, *flow_depth_, *rest_stiffening_}),
+      table_(materials, {*slump_rate_, *flow_depth_, *rest_stiffening_, *bank_height_}),
       pool_(std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 4, 1, 6)),
       index_(64, Entry{0, 0, -1}),
       index_mask_(63) {
@@ -332,6 +333,7 @@ int SoilField::rouse(int tx, int tz) {
       const float* h = surface + (z + 1) * kWide + x + 1;
       const float along_x = std::max(std::abs(h[0] - h[-1]), std::abs(h[1] - h[0]));
       const float along_z = std::max(std::abs(h[0] - h[-kWide]), std::abs(h[kWide] - h[0]));
+      live->ground[z * kPadded + x] = h[0];
       live->hold[z * kPadded + x] = std::sqrt(along_x * along_x + along_z * along_z) + kRounding;
     }
   }
@@ -441,7 +443,7 @@ void SoilField::flow(const std::vector<int>& slots) {
       if (n.dz == 0) open |= n.dx < 0 ? kWest : kEast;
       if (n.dx == 0) open |= n.dz < 0 ? kNorth : kSouth;
     }
-    live.result = flow_tile(live.cells, live.hold, step, open, table_);
+    live.result = flow_tile(live.cells, live.hold, live.ground, step, open, table_);
   });
   for (const int slot : slots) tile(slot).live->active = false;
 }
@@ -563,7 +565,7 @@ void SoilField::trim_awake(const Vec3& focus) {
   put_to_sleep(slots, false);
 }
 
-void SoilField::refresh_table() { table_ = FlowTable(materials_, {*slump_rate_, *flow_depth_, *rest_stiffening_}); }
+void SoilField::refresh_table() { table_ = FlowTable(materials_, {*slump_rate_, *flow_depth_, *rest_stiffening_, *bank_height_}); }
 
 void SoilField::relax(double dt, Vec3 focus) {
   if (!(dt > 0)) return;

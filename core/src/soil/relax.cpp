@@ -31,6 +31,8 @@ struct Edges {
 struct Scratch {
   alignas(16) float height[kCells], loose[kCells], density[kCells], moisture[kCells];
   alignas(16) float limit[kCells], share[kCells];
+  // Mud piled too high to hold together: how much of it there is, where it starts to fall and how fast.
+  alignas(16) float raised[kCells], stands[kCells], tumble[kCells];
   Edges volume, mass, water, metric;
   alignas(16) float push_x[kCells], push_z[kCells];
 };
@@ -43,6 +45,9 @@ void slope_flux(const Scratch& s, const float* hold, int row, int from, int to, 
   const float* __restrict loose = s.loose + row;
   const float* __restrict limit = s.limit + row;
   const float* __restrict share = s.share + row;
+  const float* __restrict raised = s.raised + row;
+  const float* __restrict stands = s.stands + row;
+  const float* __restrict tumble = s.tumble + row;
   hold += row;
   flux += row;
   metric += row;
@@ -51,7 +56,7 @@ void slope_flux(const Scratch& s, const float* hold, int row, int from, int to, 
   for (int i = from; i < to; ++i) {
     const float drop = h[i] - h[i + across];
     const float side = 0.25f * ((h[i - along] - h[i + along]) + (h[i + across - along] - h[i + across + along]));
-    const float own = drop > 0 ? limit[i] : limit[i + across];
+    const float own = drop > 0 ? stands[i] : stands[i + across];
     const float natural = hold[i] > hold[i + across] ? hold[i] : hold[i + across];
     const float stable = own > natural ? own : natural;
     steep |= static_cast<uint32_t>(drop * drop + side * side > stable * stable);
@@ -72,12 +77,16 @@ void slope_flux(const Scratch& s, const float* hold, int row, int from, int to, 
     const float stable = own > natural ? own : natural;
     // The same test as above, so that both tiles at a border agree even when only one of them skips the row.
     const float excess = squared > stable * stable ? steepness - stable : 0.0f;
-    const float driven = drop * excess / (steepness + 1e-12f);
-    const float wanted = driven * (forward ? share[i] : share[i + across]);
+    const float loosely = forward ? stands[i] : stands[i + across];
+    const float over = steepness - (loosely > natural ? loosely : natural);
+    const float above = forward ? raised[i] : raised[i + across];
+    const float falling = over > 0 ? (over < above ? over : above) : 0.0f;
+    const float driven = drop * excess / (steepness + 1e-12f), tumbling = drop * falling / (steepness + 1e-12f);
+    const float wanted = driven * (forward ? share[i] : share[i + across]) + tumbling * (forward ? tumble[i] : tumble[i + across]);
     const float most = kMaxOutflow * loose[i], least = -kMaxOutflow * loose[i + across];
     const float limited = wanted > most ? most : (wanted < least ? least : wanted);
     flux[i] = std::abs(limited) > kSmallestFlux ? limited : 0.0f;
-    metric[i] = std::abs(driven);
+    metric[i] = std::max(std::abs(driven), std::abs(tumbling));
   }
 }
 
@@ -107,13 +116,18 @@ void carry(const Scratch& s, int row, int from, int to, const float* __restrict 
   }
 }
 
-// `parameter(i)` yields repose, yield, slump and creep of cell i.
+// `parameter(i)` yields the SoilStep of cell i.
 template <class F>
-void stable_slopes(Scratch& s, const float* __restrict dt, float flow_depth, F&& parameter) {
+void stable_slopes(Scratch& s, const float* __restrict dt, const float* __restrict ground, float flow_depth, float bank_height,
+                   F&& parameter) {
   const float* __restrict loose = s.loose;
   const float* __restrict density = s.density;
   float* __restrict limit = s.limit;
   float* __restrict share = s.share;
+  const float* __restrict height = s.height;
+  float* __restrict raised = s.raised;
+  float* __restrict stands = s.stands;
+  float* __restrict tumble = s.tumble;
   for (int i = 0; i < kCells; ++i) {
     const SoilStep p = parameter(i);
     const float layer = loose[i] < flow_depth ? loose[i] : flow_depth;
@@ -123,6 +137,12 @@ void stable_slopes(Scratch& s, const float* __restrict dt, float flow_depth, F&&
     const float wanted = (p.slump + p.creep * weight * layer * layer) * dt[i];
     limit[i] = loose[i] > kThinnestFlow ? steepest : kNeverFlows;
     share[i] = wanted < kMaxShare ? wanted : kMaxShare;
+    const float up = height[i] - ground[i] - bank_height;
+    const float lying = p.tumble > 0 && up > kThinnestFlow ? (up < loose[i] ? up : loose[i]) : 0.0f;
+    const float room = kMaxShare - share[i], quick = p.tumble * dt[i];
+    raised[i] = lying;
+    stands[i] = lying > 0 && p.heap < limit[i] ? p.heap : limit[i];
+    tumble[i] = quick < room ? quick : room;
   }
 }
 
@@ -160,7 +180,8 @@ void change_material(const Cell* before, Cell& cell, int i, const Scratch& s) {
 
 }  // namespace
 
-FlowTable::FlowTable(const Materials& materials, const FlowSettings& settings) : flow_depth(settings.flow_depth) {
+FlowTable::FlowTable(const Materials& materials, const FlowSettings& settings)
+    : flow_depth(settings.flow_depth), bank_height(settings.bank_height) {
   float fastest = 0;
   for (int id = 0; id < 256; ++id) {
     const Material& m = materials[std::min(id, materials.size() - 1)];
@@ -168,7 +189,8 @@ FlowTable::FlowTable(const Materials& materials, const FlowSettings& settings) :
     const bool viscous = m.viscosity > 0;
     soil[id] = {std::tan(m.repose) * kDx, m.yield / kGravity * kDx,
                 viscous ? 0 : settings.slump_rate / (kDx * kDx),
-                viscous ? kGravity / (3 * m.viscosity * settings.rest_stiffening) / (kDx * kDx) : 0};
+                viscous ? kGravity / (3 * m.viscosity * settings.rest_stiffening) / (kDx * kDx) : 0,
+                std::tan(m.heap) * kDx, viscous ? settings.slump_rate / (kDx * kDx) : 0};
     friction[id] = kGravity * std::tan(m.friction);
     yield[id] = m.yield;
     viscosity[id] = m.viscosity;
@@ -177,7 +199,7 @@ FlowTable::FlowTable(const Materials& materials, const FlowSettings& settings) :
   max_step = fastest > 0 ? std::min(kMaxShare / fastest, 5.0f) : 5.0f;
 }
 
-FlowResult flow_tile(Cell* cells, const float* hold, const float (&step)[3][3], uint8_t open_sides,
+FlowResult flow_tile(Cell* cells, const float* hold, const float* ground, const float (&step)[3][3], uint8_t open_sides,
                      const FlowTable& table) {
   Scratch s;
   FlowResult result;
@@ -205,9 +227,9 @@ FlowResult flow_tile(Cell* cells, const float* hold, const float (&step)[3][3], 
   }
   if (lowest == highest) {
     const SoilStep only = table.soil[lowest];
-    stable_slopes(s, dt_of, table.flow_depth, [&](int) { return only; });
+    stable_slopes(s, dt_of, ground, table.flow_depth, table.bank_height, [&](int) { return only; });
   } else {
-    stable_slopes(s, dt_of, table.flow_depth, [&](int i) { return table.soil[material[i]]; });
+    stable_slopes(s, dt_of, ground, table.flow_depth, table.bank_height, [&](int i) { return table.soil[material[i]]; });
   }
 
   for (int z = 1; z <= kTileSide; ++z) {

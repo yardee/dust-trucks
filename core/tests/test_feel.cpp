@@ -177,7 +177,8 @@ TEST(mud_60_m_traps_truck_at_10_kmh) {
       std::printf("  %s at x = %.0f: %.1f m into the mud, %.0f cm deep\n", name, lane, kMudFront - d.z(), 100 * d.sinkage());
       CHECK(!through && !d.through_mud());
       CHECK(std::abs(d.z() - before) < 0.5);
-      CHECK(d.kmh() < 1);
+      // Sideways it may slide when the bank beside it comes down.
+      CHECK(std::abs(d.forward()) < 1 / 3.6);
       CHECK(d.sinkage() > 0.3);
     }
   }
@@ -418,4 +419,39 @@ TEST(tick_is_cheap_in_the_worst_mud) {
   CHECK(best_average <= 1.5);
   CHECK(best_late <= 3);
 #endif
+}
+
+TEST(spinning_wheels_pile_up_no_towers) {
+  for (const float steer : {0.0f, 1.0f}) {
+    Drive d;
+    d.until(30, [&] { return d.z() < 75; }, [&] { d.hold_speed(50); });
+    d.run(3, [&] { d.pedals(0, 1); });
+    const auto hold = [&](float throttle, float turned) {
+      dt_input input{};
+      input.throttle = throttle;
+      input.steer = turned;
+      dt_set_input(d.sim(), &input);
+    };
+    const auto highest = [&] {
+      float top = -1;
+      const dt_vec3 at = d.frame().body.pos;
+      for (float x = at.x - 4; x < at.x + 4; x += 0.05f) {
+        for (float z = at.z - 4; z < at.z + 4; z += 0.05f) top = std::max(top, dt_ground_height(d.sim(), x, z));
+      }
+      return top;
+    };
+    hold(1, steer);
+    float top = 0;
+    for (int i = 0; i < 24; ++i) {
+      dt_step(d.sim(), 60);
+      top = std::max(top, highest());
+    }
+    hold(0, 0);
+    dt_step(d.sim(), 480);
+    const float rest = highest();
+    std::printf("  steering %.0f: mud up to %.2f m above the ground, %.2f m two seconds later\n", steer, top, rest);
+    // Lower than the wheels are high.
+    CHECK(top < 0.8);
+    CHECK(rest < 0.45);
+  }
 }

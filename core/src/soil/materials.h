@@ -17,6 +17,7 @@ struct Material {
   float cohesion = 0, friction = 0, shear_k = 0;
   float density = 0;
   float repose = 0;
+  float heap = 0;  // the same for soil that was churned up and lies on top of the ground
   float yield = 0, viscosity = 0;
 };
 

@@ -23,6 +23,7 @@ constexpr Property kProperties[] = {
     {"shear_k_m", &Material::shear_k, 1, 0.002f, 0.2f},
     {"density_kg_m3", &Material::density, 1, 800, 2500},
     {"repose_deg", &Material::repose, kDegree, 1, 80},
+    {"heap_deg", &Material::heap, kDegree, 1, 80},
     {"yield_pa", &Material::yield, 1, 0, 10000},
     {"viscosity_pa_s", &Material::viscosity, 1, 0, 10000},
 };
