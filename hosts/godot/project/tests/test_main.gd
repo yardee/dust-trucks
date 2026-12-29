@@ -13,6 +13,7 @@ func _initialize() -> void:
 	expect(main.running, "the game runs")
 	expect(main.terrain.get_drawn_tiles() > 500, "the ground is drawn")
 	expect(main.get_node("Sound").playing, "the sound plays")
+	expect(main.get_node("Truck").parts.body.find_child("body_paint", true, false) != null, "the truck comes from its model")
 
 	key(KEY_W, true)
 	await wait(1.5)

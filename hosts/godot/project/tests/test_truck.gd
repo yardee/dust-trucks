@@ -4,14 +4,12 @@
 extends SceneTree
 
 const Rig := preload("res://scripts/rig.gd")
+const RigChecks := preload("res://tests/rig_checks.gd")
 const Truck := preload("res://scripts/truck.gd")
 const TruckParts := preload("res://scripts/truck_parts.gd")
 const TruckStandin := preload("res://scripts/truck_standin.gd")
 const RECORD := "res://tests/standin_parts.json"
 const SAME := 0.0001  # m
-const REST := 0.13    # m of compression
-const COMPRESSIONS: Array[float] = [0.0, 0.13, 0.35]
-const STEERINGS: Array[float] = [-32.0, 0.0, 32.0]
 const TICKS := 4
 
 var failures := 0
@@ -60,7 +58,7 @@ func standin_is_unchanged(truck: Truck) -> void:
 	for moment: Dictionary in record["moments"]:
 		var hubs: Array[Transform3D] = []
 		for numbers: Array in moment["hubs"]:
-			hubs.append(hub(Vector3(numbers[0], numbers[1], numbers[2]), numbers[3]))
+			hubs.append(RigChecks.hub(Vector3(numbers[0], numbers[1], numbers[2]), numbers[3]))
 		Rig.place(truck.parts.movers, hubs)
 		var farthest := 0.0
 		for i in movers.size():
@@ -105,15 +103,10 @@ func nothing_moves_at_rest() -> void:
 # Every end that is stretched to its joint, in all positions of the wheels.
 func joints_meet() -> void:
 	for parts: TruckParts in [TruckStandin.build(vehicle), chassis()]:
-		var stretched := parts.movers.filter(func(mover: Rig.Mover) -> bool: return mover.kind in [&"arm", &"spring"])
-		var farthest := 0.0
-		var torn := 0.0
-		for hubs: Array[Transform3D] in positions(parts):
-			Rig.place(parts.movers, hubs)
-			for mover: Rig.Mover in stretched:
-				var end := mover.node.transform * (mover.rest.affine_inverse() * mover.end)
-				farthest = maxf(farthest, end.distance_to(joint(parts, mover, hubs)))
-				torn = maxf(torn, mover.node.position.distance_to(mover.rest.origin))
+		var stretched := RigChecks.stretched(parts)
+		var gaps := RigChecks.gaps(parts)
+		var farthest := gaps[0]
+		var torn := gaps[1]
 		print("%d stretched parts: ends off by up to %.4f mm" % [stretched.size(), 1000 * farthest])
 		expect(stretched.size() in [32, 16], "%d parts are stretched" % stretched.size())
 		expect(farthest < 0.001, "an end is %.1f mm from its joint" % (1000 * farthest))
@@ -125,7 +118,7 @@ func uprights_turn_in_their_joints() -> void:
 	var parts := chassis()
 	var uprights := parts.movers.filter(func(mover: Rig.Mover) -> bool: return mover.kind == &"upright")
 	expect(uprights.size() == 2, "the chassis has %d uprights" % uprights.size())
-	for hubs: Array[Transform3D] in positions(parts):
+	for hubs: Array[Transform3D] in RigChecks.positions(parts):
 		Rig.place(parts.movers, hubs)
 		for i in 2:
 			var upright: Rig.Mover = uprights[i]
@@ -143,7 +136,7 @@ func hubs_carry_their_parts() -> void:
 	var parts := chassis()
 	var disc: Rig.Mover = parts.movers.filter(func(mover: Rig.Mover) -> bool: return mover.kind == &"hub")[0]
 	var beside := parts.wheels[0].position - disc.rest.origin
-	for hubs: Array[Transform3D] in positions(parts):
+	for hubs: Array[Transform3D] in RigChecks.positions(parts):
 		Rig.place(parts.movers, hubs)
 		var wanted := hubs[0] * Transform3D(disc.rest.basis, -beside)
 		expect(disc.node.transform.is_equal_approx(wanted), "the disc stands at %s, not %s" % [disc.node.transform, wanted])
@@ -153,7 +146,7 @@ func hubs_carry_their_parts() -> void:
 func axle_rolls_between_hubs() -> void:
 	var parts := chassis()
 	var axle: Rig.Mover = parts.movers.filter(func(mover: Rig.Mover) -> bool: return mover.kind == &"axle")[0]
-	for hubs: Array[Transform3D] in positions(parts):
+	for hubs: Array[Transform3D] in RigChecks.positions(parts):
 		Rig.place(parts.movers, hubs)
 		var moved := axle.node.transform * axle.rest.affine_inverse()
 		var middle := (hubs[2].origin + hubs[3].origin) / 2
@@ -170,12 +163,12 @@ func dampers_slide() -> void:
 	var parts := chassis()
 	var slides := parts.movers.filter(func(mover: Rig.Mover) -> bool: return mover.kind == &"slide")
 	expect(slides.size() == 8, "the chassis has %d halves of dampers" % slides.size())
-	for hubs: Array[Transform3D] in positions(parts):
+	for hubs: Array[Transform3D] in RigChecks.positions(parts):
 		Rig.place(parts.movers, hubs)
 		for i in range(0, slides.size(), 2):
 			var tube: Rig.Mover = slides[i]
 			var rod: Rig.Mover = slides[i + 1]
-			var low := joint(parts, rod, hubs)
+			var low := RigChecks.joint(parts, rod, hubs)
 			expect(tube.node.position.distance_to(tube.rest.origin) < SAME, "%s leaves the body" % tube.node.name)
 			expect(rod.node.position.distance_to(low) < SAME, "%s is %.1f mm from its joint" % [rod.node.name, 1000 * rod.node.position.distance_to(low)])
 			var along := (low - tube.rest.origin).normalized()
@@ -209,36 +202,6 @@ func parts_follow_the_wheels(host: DtHost, truck: Truck) -> void:
 		for k in before.size():
 			expect(truck.parts.movers[k].node.transform.is_equal_approx(before[k]), "%s is placed by the latest picture" % truck.parts.movers[k].node.name)
 	expect(steered > 0.2, "the front wheels are steered by %.2f rad" % steered)
-
-
-# Hubs in all positions of the wheels. Left and right differ, and so do front and rear.
-func positions(parts: TruckParts) -> Array[Array]:
-	var out: Array[Array] = []
-	for left in COMPRESSIONS:
-		for right in COMPRESSIONS:
-			for steering in STEERINGS:
-				var hubs: Array[Transform3D] = []
-				for i in 4:
-					var up: float = [left, right, right, left][i] - REST
-					hubs.append(hub(parts.wheels[i].position + Vector3(0, up, 0), deg_to_rad(steering) if i < 2 else 0.0))
-				out.append(hubs)
-	return out
-
-
-func hub(at: Vector3, steer_angle: float) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, -steer_angle), at)
-
-
-# Where the joint of a part is now, on the hub or the other part that holds it.
-func joint(parts: TruckParts, mover: Rig.Mover, hubs: Array[Transform3D]) -> Vector3:
-	var i := Rig.HUBS.find(mover.to)
-	if i >= 0:
-		return hubs[i] * (parts.wheels[i].transform.affine_inverse() * mover.at)
-	for other in parts.movers:
-		if other.node.name == mover.to:
-			return other.node.transform * (other.rest.affine_inverse() * mover.at)
-	expect(false, "%s hangs on %s, which is missing" % [mover.node.name, mover.to])
-	return Vector3.INF
 
 
 # A chassis of all kinds of parts, about as large as that of the model. Its nodes are turned at rest, as in a file.

@@ -1,10 +1,12 @@
 # godot --headless --path hosts/godot/project --script res://tests/test_model.gd -- <data folder> <empty folder>
-# Loads the stand-in back from the files of a model, whole and damaged. Leaves the whole one in <empty folder>/whole.
+# Loads the stand-in back from the files of a model, whole and damaged, and then the model that comes with the game.
+# Leaves the whole stand-in in <empty folder>/whole.
 extends SceneTree
 
 const Fixture := preload("res://tests/truck_fixture.gd")
 const Main := preload("res://scripts/main.gd")
 const Rig := preload("res://scripts/rig.gd")
+const RigChecks := preload("res://tests/rig_checks.gd")
 const Truck := preload("res://scripts/truck.gd")
 const TruckModel := preload("res://scripts/truck_model.gd")
 const TruckParts := preload("res://scripts/truck_parts.gd")
@@ -37,6 +39,7 @@ func _initialize() -> void:
 	option_names_a_folder()
 	loads_within_1_5_s()
 	drives()
+	race_truck_is_whole()
 	print("test_model: %s" % ("all passed" if failures == 0 else "%d failed" % failures))
 	quit(1 if failures else 0)
 
@@ -347,6 +350,31 @@ func drives() -> void:
 				expect(off < SAME, "%s is off by %.2f mm on the road" % [trucks[0].parts.movers[k].node.name, 1000 * off])
 	expect(host.get_speed_kmh() > 20, "it drives: %.1f km/h" % host.get_speed_kmh())
 	host.close()
+
+
+# The files in the folder that the game reads without an option.
+func race_truck_is_whole() -> void:
+	var parts := load_model(Main.truck_folder("model", data))
+	if parts == null:
+		return
+	var usual := TruckStandin.build(vehicle)
+	for key: String in ["radius", "width"]:
+		expect(absf(parts.wheel[key] - usual.wheel[key]) < 0.002, "the %s of its wheels is %.3f m, not %.3f m" % [key, parts.wheel[key], usual.wheel[key]])
+	for i in 4:
+		expect(parts.wheels[i].position.distance_to(usual.wheels[i].position) < 0.002, "wheel %d stands at %s, not %s" % [i, parts.wheels[i].position, usual.wheels[i].position])
+		var hidden := parts.blurred[i].map(func(part: Node) -> String: return String(part.name).get_slice("_", 0))
+		expect("lugs" in hidden and "spokes" in hidden, "lugs and spokes of wheel %d give way to the blur, not %s" % [i, hidden])
+	var hubs := parts.hubs()
+	Rig.place(parts.movers, hubs)
+	for mover in parts.movers:
+		expect(mover.node.transform.is_equal_approx(mover.rest), "%s moves at rest" % mover.node.name)
+	var gap := RigChecks.gaps(parts)[0]
+	var riding := RigChecks.riding_gap(parts)
+	print("race_truck: ends of %d stretched parts off by up to %.4f mm, rods by %.4f mm" % [RigChecks.stretched(parts).size(), 1000 * gap, 1000 * riding])
+	expect(gap < SAME, "an end is %.1f mm from its joint" % (1000 * gap))
+	expect(riding < SAME, "a rod is %.1f mm from its joint" % (1000 * riding))
+	discard(usual)
+	discard(parts)
 
 
 func is_model(truck: Truck) -> bool:
